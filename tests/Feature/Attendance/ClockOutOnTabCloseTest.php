@@ -31,6 +31,9 @@ beforeEach(function () {
         ->delete();
 
     app(AttendanceService::class)->clockIn($this->yaseen->employee, Carbon::parse('2026-09-24 09:00:00'));
+
+    // A tab of his is open up to now: the silent clock-out stays out of these tests.
+    $this->yaseen->forceFill(['last_alive_at' => Carbon::now()])->saveQuietly();
 });
 
 function TABCLOSE_record(object $test): AttendanceRecord

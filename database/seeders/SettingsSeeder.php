@@ -18,6 +18,7 @@ class SettingsSeeder extends Seeder
         'currency' => 'BDT',
         'late_grace_minutes' => 15,
         'half_day_auto' => false,
+        'attendance_silence_minutes' => 15,
         'timer_max_session_hours' => 10,
         'heartbeat_timeout_minutes' => 5,
         'manual_time_requires_approval' => true,

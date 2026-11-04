@@ -41,7 +41,8 @@ it('writes a changed value with one configuration.changed audit row', function (
 })->group('phase0');
 
 it('does nothing when the value is unchanged', function () {
-    $this->settings->set('currency', 'USD', $this->admin);
+    // The seeded default is BDT (finance reports are in taka).
+    $this->settings->set('currency', 'BDT', $this->admin);
 
     expect(AuditLog::count())->toBe(0);
 })->group('phase0');

@@ -264,6 +264,11 @@ let heartbeatStarted = false;
  * "online" and the socket build's "last seen". Once per page load (module state), from the shell,
  * because every screen — not just Messages — means the person is here. A 403 stops it for good;
  * any other failure is simply the next beat's problem.
+ *
+ * A hidden tab still beats every 60 s, but to `/presence/heartbeat?background=1`, which moves
+ * only `users.last_alive_at` and leaves "last seen" alone: a clocked-in person with the ERP in a
+ * background tab is still at work, while a closed browser or a switched-off PC sends nothing, and
+ * that silence is what clocks them out (`AttendanceService::clockOutSilent()`).
  */
 function startPresenceHeartbeat(): void {
     if (heartbeatStarted || typeof document === 'undefined') {
@@ -275,11 +280,16 @@ function startPresenceHeartbeat(): void {
     let refused = false;
 
     const beat = (): void => {
-        if (refused || document.visibilityState !== 'visible') {
+        if (refused) {
             return;
         }
 
-        void fetch('/presence/heartbeat', {
+        const url =
+            document.visibilityState === 'visible'
+                ? '/presence/heartbeat'
+                : '/presence/heartbeat?background=1';
+
+        void fetch(url, {
             method: 'POST',
             credentials: 'same-origin',
             headers: {

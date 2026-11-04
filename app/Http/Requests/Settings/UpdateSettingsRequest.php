@@ -113,6 +113,15 @@ class UpdateSettingsRequest extends FormRequest
             'on' => 'On — a short day is marked Half day by itself',
             'off' => 'Off — an Admin marks a half day by hand',
         ],
+        'attendance_silence_minutes' => [
+            'section' => 'Attendance',
+            'label' => 'Auto clock-out after silence (minutes)',
+            'type' => 'integer',
+            'min' => 5,
+            'max' => 240,
+            'unit' => 'minutes',
+            'help' => 'If every ERP tab of a clocked-in person has been closed or their computer is off for this long, they are clocked out at the last moment a tab was open.',
+        ],
         'timer_max_session_hours' => [
             'section' => 'Timer',
             'label' => 'Maximum timer session',

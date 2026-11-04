@@ -129,6 +129,9 @@ it('clocks Yaseen in and out and says what today is', function () {
 
     $this->travelTo(Carbon::parse(ENDPOINT_MONDAY)->setTime(17, 30));
 
+    // His tab was open all day: its heartbeat keeps the silent clock-out away.
+    $this->yaseen->forceFill(['last_alive_at' => now()])->saveQuietly();
+
     $this->actingAs($this->yaseen)
         ->post('/attendance/clock-out')
         ->assertRedirect()
@@ -146,6 +149,9 @@ it('answers a second clock-in with a sentence, not a status code', function () {
     $this->actingAs($this->yaseen)->post('/attendance/clock-in')->assertRedirect();
 
     $this->travelTo(Carbon::parse(ENDPOINT_MONDAY)->setTime(9, 30));
+
+    // His tab is open: its heartbeat keeps the silent clock-out away.
+    $this->yaseen->forceFill(['last_alive_at' => now()])->saveQuietly();
 
     $this->actingAs($this->yaseen)
         ->post('/attendance/clock-in')

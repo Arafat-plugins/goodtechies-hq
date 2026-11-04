@@ -607,6 +607,83 @@ class AttendanceService
     }
 
     /**
+     * Clock out everybody clocked in right now whose every ERP tab has been silent for
+     * `settings.attendance_silence_minutes` — a browser killed or a PC switched off sends no
+     * `pagehide` beacon, so `clockOutLeft()` never hears of it. The alive moment is
+     * `coalesce(users.last_alive_at, users.last_seen_at)` (a background tab still beats, see
+     * `PresenceController::heartbeat()`); they are clocked out AT it, never before the open
+     * session's clock-in. Someone the alive beat has never seen is not touched.
+     *
+     * @return list<int> employee ids clocked out
+     */
+    public function clockOutSilent(?CarbonInterface $now = null): array
+    {
+        $now = $now === null ? Carbon::now() : Carbon::parse($now);
+        $cutoff = $now->copy()->subMinutes(max(1, (int) $this->settings->get('attendance_silence_minutes')));
+        $cutoffString = $cutoff->toDateTimeString();
+
+        // One query: today's open day per office employee, its open session's clock-in (the day's
+        // clock-in for a legacy day with no session rows) and the user's last alive moment.
+        $rows = DB::table('attendance_records as r')
+            ->join('employees as e', 'e.id', '=', 'r.employee_id')
+            ->join('users as u', 'u.id', '=', 'e.user_id')
+            ->leftJoin('attendance_sessions as s', function ($join): void {
+                $join->on('s.attendance_record_id', '=', 'r.id')->whereNull('s.clock_out');
+            })
+            ->where('e.tracking_mode', TrackingMode::OfficeAttendance->value)
+            // Today's open day, and any earlier day still open — a PC switched off in the
+            // evening, with nobody using the app overnight, is found the next morning.
+            ->whereDate('r.date', '<=', $now->toDateString())
+            ->whereNotNull('r.clock_in')
+            ->whereNull('r.clock_out')
+            // Only people the alive beat has seen: a browser still on the old page (before this
+            // change) or a person who has never had a page open is left to the closed-tab flow.
+            ->whereNotNull('u.last_alive_at')
+            ->where('u.last_alive_at', '<', $cutoffString)
+            ->get([
+                'r.employee_id',
+                DB::raw('coalesce(s.clock_in, r.clock_in) as session_in'),
+                DB::raw('u.last_alive_at as alive_at'),
+            ]);
+
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $employees = Employee::query()
+            ->with(['schedule', 'user'])
+            ->whereIn('id', $rows->pluck('employee_id')->all())
+            ->get()
+            ->keyBy('id');
+
+        $done = [];
+
+        foreach ($rows as $row) {
+            $employee = $employees->get((int) $row->employee_id);
+
+            if ($employee === null || ! $this->clocks($employee)) {
+                continue;
+            }
+
+            $sessionIn = Carbon::parse($row->session_in);
+            $at = $row->alive_at === null ? $sessionIn : Carbon::parse($row->alive_at);
+
+            if ($at->lessThan($sessionIn)) {
+                $at = $sessionIn;
+            }
+
+            try {
+                $this->clockOut($employee, $at);
+                $done[] = (int) $row->employee_id;
+            } catch (AttendanceStateException) {
+                // Already clocked out meanwhile, or nothing left to close: nothing to do.
+            }
+        }
+
+        return $done;
+    }
+
+    /**
      * Is this office employee clocked in right now — today's record has a clock-in and no
      * clock-out? The check ▶ on a task card makes before an office/Admin timer may run.
      */

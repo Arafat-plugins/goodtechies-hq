@@ -51,6 +51,7 @@ class User extends Authenticatable
             'two_factor_confirmed_at' => 'datetime',
             'last_login_at' => 'datetime',
             'last_seen_at' => 'datetime',
+            'last_alive_at' => 'datetime',
             'status' => UserStatus::class,
             'push_messages' => 'boolean',
             'push_alerts' => 'boolean',

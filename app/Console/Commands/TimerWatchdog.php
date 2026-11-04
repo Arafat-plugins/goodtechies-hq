@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\AttendanceService;
 use App\Services\TimerService;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -43,10 +44,18 @@ class TimerWatchdog extends Command
         $paused = $timer->pauseOverlongSessions();
 
         // Client doc 2026-10-05: clock out whoever closed their last goodERP tab.
-        $clockedOut = app(\App\Services\AttendanceService::class)->clockOutLeft();
+        $clockedOut = app(AttendanceService::class)->clockOutLeft();
 
         if ($clockedOut !== []) {
             $this->info(sprintf('%d clocked out after closing their last tab.', count($clockedOut)));
+        }
+
+        // A killed browser or a switched-off PC sends nothing: clock out after the silence.
+        // Here too so cron covers the night, when nobody makes a request.
+        $silent = app(AttendanceService::class)->clockOutSilent();
+
+        if ($silent !== []) {
+            $this->info(sprintf('%d clocked out after their ERP went silent.', count($silent)));
         }
 
         if ($stopped === [] && $paused === []) {

@@ -233,3 +233,28 @@ it('marks the thread read when the panel fetches it, and not when the page rende
     expect($payload['unread_count'])->toBe(0)
         ->and($payload['last_read_at'])->not->toBeNull();
 })->group('phase2');
+
+it('walks back through older messages with ?before=, a page at a time', function () {
+    // More than one page (30) of history.
+    foreach (range(1, 35) as $n) {
+        $this->messages->post($this->admin, $this->conversation, 'Message '.$n);
+    }
+
+    $latest = $this->actingAs($this->admin)
+        ->getJson("/admin/tasks/{$this->task->id}/discussion")
+        ->assertOk()
+        ->json();
+
+    expect($latest['messages'])->toHaveCount(30)
+        ->and($latest['has_more'])->toBeTrue()
+        ->and($latest['messages'][0]['body'])->toBe('Message 6');
+
+    $older = $this->actingAs($this->admin)
+        ->getJson("/admin/tasks/{$this->task->id}/discussion?before={$latest['messages'][0]['id']}")
+        ->assertOk()
+        ->json();
+
+    expect(collect($older['messages'])->pluck('body')->all())
+        ->toBe(['Message 1', 'Message 2', 'Message 3', 'Message 4', 'Message 5'])
+        ->and($older['has_more'])->toBeFalse();
+})->group('phase2');

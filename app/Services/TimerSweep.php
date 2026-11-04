@@ -44,6 +44,9 @@ class TimerSweep
 
             // Client doc 2026-10-05: clock out whoever closed their last tab a minute ago.
             app(AttendanceService::class)->clockOutLeft();
+
+            // ...and whoever's browser was killed or PC switched off: silent past the setting.
+            app(AttendanceService::class)->clockOutSilent();
         } catch (Throwable $e) {
             report($e);
 

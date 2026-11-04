@@ -54,13 +54,21 @@ trait ManagesDiscussion
         /** @var User $user */
         $user = $request->user();
 
+        // `?before=` walks back through older history a page at a time ("Load earlier
+        // messages"); without it the latest page comes back, and the drawer kept getting the
+        // same newest page however often it asked for older ones.
+        $before = $request->integer('before');
+
         // Marking read on a GET is a write on a read, which is worth being deliberate about:
         // this endpoint is the panel SAYING it has displayed the thread, which is exactly the
         // event `last_read_at` records. The task detail page does not do it — rendering a page
-        // that happens to contain a panel is not the same as reading it.
-        $this->conversations->markRead($user, $conversation);
+        // that happens to contain a panel is not the same as reading it. Older history is never
+        // "new", so walking back marks nothing.
+        if ($before < 1) {
+            $this->conversations->markRead($user, $conversation);
+        }
 
-        return response()->json($this->discussionPayload($request, $task));
+        return response()->json($this->discussionPayload($request, $task, $before > 0 ? $before : null));
     }
 
     /**
