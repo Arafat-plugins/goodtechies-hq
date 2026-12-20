@@ -4,7 +4,7 @@
 > Updated at the end of every phase and after every gate. A new session must be able to continue from this file alone.
 
 **Last updated:** 5 Oct 2026 (Phase 11 built — see its section) · **Current phase:** 12 — Admin tools ✅ **complete** (all admin screens, the ClickUp importer, the security and performance passes, and the UX polish pass) · **Status:** **there is nothing left to build.** **GATE D** and **GATE E** are both open and both yours; GATE A and GATE B questions still open; Phase 11 is blocked on spec §46; the cutover itself needs your ClickUp export
-**Test suite:** `php vendor/bin/pest` → **2776 / 2776 passed** (run it in the nine parts `AGENTS.md` lists — one process times out) · **Deployed on VPS:** no. The deploy kit passed in a fresh Ubuntu 24.04 container; see the deployment log. · **Execution method:** dispatch v1.5.1
+**Test suite:** `php vendor/bin/pest` → **2776 / 2776 passed** (run it in the nine parts `AGENTS.md` lists — one process times out) · **Deployed on VPS:** yes - https://erp.goodtechies.com on the Contabo VPS (77.216.164.166) since 20 Dec 2026; see the deployment log. · **Execution method:** dispatch v1.5.1
 
 > **This header and the table below had gone four phases stale** (they still said "Phase 0.5, 343 tests, waiting for GATE B" on 25 Sep, with Phases 7-9 marked unbuilt). The per-phase write-ups further down were correct throughout. Both are now current. `CLAUDE.md` says a new session must be able to continue from this file alone — that is only true if the top of it is true, so **update the header and the table in the same commit as the write-up**, not afterwards.
 
@@ -677,6 +677,7 @@ would cost:
 | Date | Commit | Server | Result |
 | --- | --- | --- | --- |
 | 2026-09-17 | `1ac6aa6` (kit tested at `7245aeb` + kit) | Fresh Ubuntu 24.04 **container** (not the VPS): `deploy/test/run-install-test.sh` | PASS 7/7: /login 200, / 302, 5 users, audit_logs `ar`, hq-queue RUNNING, production env, shellcheck. See `docs/runbooks/install-log-2026-09-17.md` |
+| 2026-12-20 | `d9b30c8` | **Contabo VPS** `vmi3841934`, 77.216.164.166 - moved from the old VPSDime server (no longer used) | Fresh install, then the old server's data moved with the old site in maintenance: 71 tables / 62,959 rows identical, APP_KEY identical, 1,279 files identical, Firebase key, Reverb + queue RUNNING. DNS `erp` A record -> 77.216.164.166 (TTL 300). https with the old server's Let's Encrypt account and certificate (a new account failed: "JWS account not found"). `deploy-live.bat` deploys here. |
 
 ---
 

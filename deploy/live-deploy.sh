@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# goodERP: safe one-click release on the 1 GB VPS (decision 12-92).
+# goodERP: safe one-click release on the live VPS (decision 12-92; Contabo since 2026-12-20).
 #
 # Started from Windows by deploy-live.bat (repo root), which sends this file over SSH and runs
-# it as root. It can also be run by hand on the server, e.g. from the VPSDime web console:
+# it as root. It can also be run by hand on the server, e.g. from the Contabo panel's VNC console:
 #
 #     bash /var/www/goodtechies-hq/deploy/live-deploy.sh            # deploy what is on GitHub
 #     FORCE=1 bash /var/www/goodtechies-hq/deploy/live-deploy.sh    # rebuild the same commit

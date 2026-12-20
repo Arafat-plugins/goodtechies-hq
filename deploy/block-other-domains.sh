@@ -3,7 +3,7 @@
 #
 # Why: deploy/install.sh removes Nginx's stock default site, which leaves the ERP as the only
 # server block. Nginx sends a request for a name it does not know (the VPS provider's free
-# hostname, e.g. host.onepagefolio.com, or the bare IP) to the first block it has - so the
+# hostname, e.g. vmi3841934.contaboserver.net, or the bare IP) to the first block it has - so the
 # ERP answered every name that points at this server.
 #
 # This adds /etc/nginx/sites-available/00-catch-all: a `default_server` on 80 and 443 that
@@ -17,7 +17,7 @@
 # Exit codes: 0 done, 1 stopped before changing anything, 2 change failed and was undone.
 
 ERP_DOMAIN="${ERP_DOMAIN:-erp.goodtechies.com}"
-TEST_NAME="${TEST_NAME:-host.onepagefolio.com}"
+TEST_NAME="${TEST_NAME:-vmi3841934.contaboserver.net}"
 UNDO="${UNDO:-0}"
 
 CONF=/etc/nginx/sites-available/00-catch-all

@@ -47,8 +47,8 @@ The database dump is verified (`pg_restore --list`) before anything changes, and
 drop, rename, truncate or delete data in `up()` stops until it is run as
 `deploy-live.bat allow-db-changes`. `deploy-live.bat clean` removes junk only.
 
-Logs are in `/root/hq-deploy-logs`. Without a PC at hand, the same script runs from the VPSDime
-web console: `bash /var/www/goodtechies-hq/deploy/live-deploy.sh`.
+Logs are in `/root/hq-deploy-logs`. Without a PC at hand, the same script runs from the Contabo
+panel's VNC console: `bash /var/www/goodtechies-hq/deploy/live-deploy.sh`.
 
 ## Automatic deploys
 

@@ -26,7 +26,7 @@ setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 title goodERP - deploy to live
 
-set "SERVER=root@63.142.251.206"
+set "SERVER=root@77.216.164.166"
 set "SITE=https://erp.goodtechies.com"
 set "KEY=%USERPROFILE%\.ssh\goodtechies_hq_deploy"
 set "REMOTE_SCRIPT=deploy\live-deploy.sh"
@@ -117,7 +117,7 @@ echo     Paste the server root password when asked - right-click pastes - then p
 echo     Nothing shows while you paste; that is normal.
 
 :deploy
-REM ---------- 3a. build the assets on this PC (the server has 1 GB and no swap) ----------
+REM ---------- 3a. build the assets on this PC (saves the server the build) ----------
 REM  `npm run build` needs ~0.95 GB. On the server it gets killed and the release rolls back,
 REM  and the site shows "offline" while it tries. So this PC builds, with the SERVER's VITE_*
 REM  values, and uploads the result; the server only unpacks it (deploy.sh, PREBUILT=...).

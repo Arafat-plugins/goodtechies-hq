@@ -1,6 +1,9 @@
 # Runbook: first install on the VPS, and deploying on every push
 
-For the VPSDime server: Ubuntu 24.04, 1 vCPU, 1 GB RAM, 10 GB disk, IP `63.142.251.206`.
+For the Contabo server (Cloud VPS 4, `vmi3841934`): Ubuntu 24.04, IP `77.216.164.166`.
+**Live since 20 Dec 2026 at https://erp.goodtechies.com** (moved from the old VPSDime server;
+the move is recorded in PROGRESS.md, Deployment log). A fresh install on a new Contabo VPS is
+`setup-contabo-vps.bat` on the PC.
 There is no domain yet, so the app runs on **plain http at the IP**. A domain with https is
 one command later (the last section). Every command below is copy-paste; run them in order.
 
@@ -14,13 +17,13 @@ and gets its own database, which changes only through migrations.
 On your Windows machine (PowerShell or cmd), copy the key script to the server:
 
 ```bat
-scp D:\goodtechies-hq\deploy\setup-deploy-key.sh root@63.142.251.206:/root/
+scp D:\goodtechies-hq\deploy\setup-deploy-key.sh root@77.216.164.166:/root/
 ```
 
 Then log in to the server and run it:
 
 ```bash
-ssh root@63.142.251.206
+ssh root@77.216.164.166
 apt-get update && apt-get install -y git
 bash /root/setup-deploy-key.sh
 ```
@@ -40,11 +43,11 @@ If the repository is public you can skip this section and clone over https inste
 ```bash
 git clone --branch main git@github.com:Arafat-plugins/goodtechies-hq.git /var/www/goodtechies-hq
 cd /var/www/goodtechies-hq
-DOMAIN=63.142.251.206 bash deploy/install.sh 2>&1 | tee /root/hq-install.log
+DOMAIN=77.216.164.166 bash deploy/install.sh 2>&1 | tee /root/hq-install.log
 ```
 
 To seed the team with real addresses, put them in front of the same command, for example
-`SEED_SHAHADAT_EMAIL=shahadat@goodtechies.com SEED_FARUK_EMAIL=… DOMAIN=63.142.251.206 bash deploy/install.sh`.
+`SEED_SHAHADAT_EMAIL=shahadat@goodtechies.com SEED_FARUK_EMAIL=… DOMAIN=77.216.164.166 bash deploy/install.sh`.
 
 What it does that matters on this box:
 
@@ -57,7 +60,7 @@ What it does that matters on this box:
   `goodtechies-hq`, the Supervisor programs `hq-queue` and `hq-reverb`, and the cron file
   `/etc/cron.d/goodtechies-hq` (the scheduler, every minute). It removes Nginx's
   `sites-enabled/default` only when it is the untouched stock file. Other sites keep working:
-  our site answers `http://63.142.251.206` because Nginx matches an exact `server_name` before
+  our site answers `http://77.216.164.166` because Nginx matches an exact `server_name` before
   any other site's `default_server`.
 - **Firewall:** opens ssh, 80 and 443. If ufw is off and other services listen publicly, it
   adds the rules but does **not** switch ufw on, and tells you why.
@@ -73,7 +76,7 @@ At the end it prints the **seed password once**. Write it down.
 
 ## 3. First sign-in
 
-Open **http://63.142.251.206**. Each Admin signs in with their email and the seed password,
+Open **http://77.216.164.166**. Each Admin signs in with their email and the seed password,
 **sets up 2FA** (scan the QR code with an authenticator app, or type the secret shown under
 it), saves the recovery codes (use **Download**), and changes the password in Profile. When
 everyone has, delete the `SEED_PASSWORD=` line from `/var/www/goodtechies-hq/.env`.
@@ -95,7 +98,7 @@ repository secret** and add each one, copying the whole block:
 
 | Secret | Value |
 | --- | --- |
-| `VPS_HOST` | `63.142.251.206` |
+| `VPS_HOST` | `77.216.164.166` |
 | `VPS_KNOWN_HOSTS` | the lines under `---- VPS_KNOWN_HOSTS ----` |
 | `VPS_SSH_KEY` | everything from `-----BEGIN OPENSSH PRIVATE KEY-----` to `-----END …-----` |
 
@@ -150,7 +153,7 @@ cd /var/www/goodtechies-hq && git checkout main && bash deploy/deploy.sh
 
 ## 7. Later: switch to a domain with https
 
-1. Point the domain's **A record** at `63.142.251.206` and wait until `ping hq.example.com`
+1. Point the domain's **A record** at `77.216.164.166` and wait until `ping hq.example.com`
    shows that IP.
 2. On the server, one re-run with the domain:
 
@@ -166,5 +169,5 @@ cd /var/www/goodtechies-hq && git checkout main && bash deploy/deploy.sh
 
 3. Nothing changes in GitHub: `VPS_HOST` stays the IP, because that is where ssh goes.
 
-After the switch, `http://63.142.251.206` no longer serves the app. Certbot renews the
+After the switch, `http://77.216.164.166` no longer serves the app. Certbot renews the
 certificate by itself.

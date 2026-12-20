@@ -6,8 +6,8 @@ REM  Double-click once. It:
 REM    1. connects to the server (same login as deploy-live.bat)
 REM    2. runs deploy/block-other-domains.sh, which adds a "catch-all"
 REM       Nginx site that closes the connection for every other name
-REM       (host.onepagefolio.com, the bare IP 63.142.251.206, ...)
-REM    3. tests erp.goodtechies.com and host.onepagefolio.com from this PC
+REM       (the Contabo hostname, the bare IP 77.216.164.166, ...)
+REM    3. tests erp.goodtechies.com and the bare IP from this PC
 REM
 REM  It never edits the ERP's own Nginx site. If Nginx refuses the change,
 REM  or the ERP stops answering, it undoes itself.
@@ -21,9 +21,9 @@ setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 title goodERP - allow only erp.goodtechies.com
 
-set "SERVER=root@63.142.251.206"
+set "SERVER=root@77.216.164.166"
 set "ERP=erp.goodtechies.com"
-set "OTHER=host.onepagefolio.com"
+set "OTHER=77.216.164.166"
 set "KEY=%USERPROFILE%\.ssh\goodtechies_hq_deploy"
 set "REMOTE_SCRIPT=deploy\block-other-domains.sh"
 set "SSHOPT=-o ServerAliveInterval=30 -o StrictHostKeyChecking=accept-new"
