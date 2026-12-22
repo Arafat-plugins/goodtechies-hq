@@ -5,6 +5,8 @@ import { backoff, fetchWithTimeout, reportNetworkFailure } from '@/lib/net';
 import { isSessionLive, onSessionResume, reportResponse } from '@/lib/session';
 import { toast } from '@/lib/toast';
 import type { BufferedSession, StartIntent } from '@/lib/timerState';
+import type { BreakChoice, BreakReasonChoice, EarlyFinishOwed, OpenBreak, TodayByTask } from '@/Components/Timer/mainTimer';
+import { replayTaskId } from '@/Components/Timer/mainTimer';
 import { bufferHeartbeat, readSession, readStartIntent, writeSession, writeStartIntent } from '@/lib/timerState';
 
 /**
@@ -47,6 +49,7 @@ export interface TimerNamedRef {
 export interface TimeEntry {
     id: number;
     client_uuid: string;
+    /** Null is general work — the main timer with no task chosen (decision 13-03). */
     task: TimerNamedRef | null;
     project: TimerNamedRef | null;
     work_date: string | null;
@@ -107,7 +110,15 @@ export interface TimerState {
         counted_seconds: number;
         pending_seconds: number;
         target_seconds: number | null;
+        /** Finished, counted time per task today; `task_id` null is general work. Not the open entry. */
+        by_task?: TodayByTask[];
     };
+    /** Decision 13-03: the open break while paused, and why. */
+    break?: OpenBreak | null;
+    /** The reasons a break may be taken for — the one list every client offers. */
+    break_reasons?: BreakReasonChoice[];
+    /** Only while nothing runs: the short day a reason is owed for before "Start work". */
+    early_finish?: EarlyFinishOwed | null;
     heartbeat_seconds: number;
     heartbeat_timeout_minutes: number;
     manual_time_requires_approval: boolean;
@@ -368,7 +379,12 @@ function adopt(payload: TimerState | null): void {
         return;
     }
 
-    if (running === null || running.started_at === null || running.task === null) {
+    // Nothing running — or general work (`task` null), which the replay cannot carry because it
+    // needs a task. Only the replay bookkeeping is skipped: `state` already holds the running
+    // entry, so the timer is shown and keeps ticking either way.
+    const replayTask = running === null ? null : replayTaskId(running);
+
+    if (running === null || running.started_at === null || replayTask === null) {
         writeSession(null);
 
         return;
@@ -377,7 +393,7 @@ function adopt(payload: TimerState | null): void {
     writeSession({
         userId: currentUserId,
         clientUuid: running.client_uuid,
-        taskId: running.task.id,
+        taskId: replayTask,
         startedAt: running.started_at,
         heartbeats: [],
         pausedSeconds: running.paused_seconds,
@@ -663,15 +679,32 @@ export interface TimerStore {
     busy: Readonly<Ref<boolean>>;
     /** A Stop made while goodERP could not be reached, waiting to be delivered. */
     stopPending: Readonly<Ref<boolean>>;
+    /**
+     * The start the server refused for a missing early-finish reason (`errors.early_reason`),
+     * and which control asked — only that control opens the dialog, however many are mounted.
+     */
+    earlyReasonPrompt: Readonly<Ref<{ taskId: number | null; owner: symbol | null } | null>>;
     adopt: (payload: TimerState | null) => void;
     refresh: () => Promise<void>;
-    start: (taskId: number) => void;
-    pause: () => void;
+    /**
+     * "Start work" with `taskId` null (general work), or a task. With the main timer going this
+     * switches the time instead (§4a); from nothing it starts the day, sending `earlyReason`.
+     */
+    start: (taskId: number | null, options?: { earlyReason?: string; owner?: symbol }) => void;
+    dismissEarlyReason: () => void;
+    /** A break, with why. */
+    pause: (choice?: BreakChoice) => void;
     resume: () => void;
+    /** End day. */
     stop: () => void;
 }
 
 const busy = ref(false);
+
+const earlyReasonPrompt = ref<{ taskId: number | null; owner: symbol | null } | null>(null);
+
+/** Said when End day cannot be sent and the entry cannot be held for the replay (general work). */
+export const GENERAL_WORK_OFFLINE_STOP_TEXT = 'goodERP cannot be reached, so the day was not ended. Press End day again when the connection is back.';
 
 /**
  * Post one of the four verbs.
@@ -681,7 +714,7 @@ const busy = ref(false);
  * the person is standing on exactly where it was. The store then re-reads `current`, because
  * the bar lives in the layout and gets no props of its own.
  */
-function verb(url: string, data: Record<string, string | number> = {}): void {
+function verb(url: string, data: Record<string, string | number | null> = {}): void {
     if (busy.value) {
         return;
     }
@@ -726,7 +759,7 @@ function canSendNow(): boolean {
  * A network failure is still told by slice 2's global toast; nothing is queued, because a start
  * the server never recorded is not a session.
  */
-function start(taskId: number): void {
+function start(taskId: number | null, options: { earlyReason?: string; owner?: symbol } = {}): void {
     if (busy.value || stopPending.value) {
         return;
     }
@@ -743,17 +776,30 @@ function start(taskId: number): void {
     let answered = false;
     const uuid = intent.clientUuid;
 
+    const body: Record<string, string | number | null> = { task_id: taskId, client_uuid: uuid };
+
+    if (options.earlyReason !== undefined) {
+        body.early_reason = options.earlyReason;
+    }
+
     router.post(
         timerRoutes.start,
-        { task_id: taskId, client_uuid: uuid },
+        body,
         {
             preserveScroll: true,
             preserveState: true,
             onSuccess: () => {
                 answered = true;
+                earlyReasonPrompt.value = null;
             },
-            onError: () => {
+            onError: (errors) => {
                 answered = true;
+
+                // Decision 13-03: the last working day ended early and its reason is owed. The
+                // control that asked answers with the question rather than a flash.
+                if (errors.early_reason !== undefined) {
+                    earlyReasonPrompt.value = { taskId, owner: options.owner ?? null };
+                }
             },
             onFinish: () => {
                 busy.value = false;
@@ -790,7 +836,13 @@ function start(taskId: number): void {
  * its first second.
  */
 function stopOffline(entry: TimeEntry): void {
-    if (entry.task === null || entry.started_at === null) {
+    const taskId = replayTaskId(entry);
+
+    // General work cannot be replayed (the replay needs a task), so it is not held: the timer is
+    // left as the server has it, and the person is told to press End day again once online.
+    if (taskId === null || entry.started_at === null) {
+        toast.error(GENERAL_WORK_OFFLINE_STOP_TEXT);
+
         return;
     }
 
@@ -801,7 +853,7 @@ function stopOffline(entry: TimeEntry): void {
             : {
                   userId: currentUserId,
                   clientUuid: entry.client_uuid,
-                  taskId: entry.task.id,
+                  taskId,
                   startedAt: entry.started_at,
                   heartbeats: [],
                   pausedSeconds: entry.paused_seconds,
@@ -956,10 +1008,14 @@ export function useTimer(): TimerStore {
         pendingSeconds: computed(() => state.value?.today.pending_seconds ?? 0),
         busy: readonly(busy) as Readonly<Ref<boolean>>,
         stopPending: readonly(stopPending) as Readonly<Ref<boolean>>,
+        earlyReasonPrompt: readonly(earlyReasonPrompt) as Readonly<Ref<{ taskId: number | null; owner: symbol | null } | null>>,
         adopt,
         refresh,
         start,
-        pause: () => verb(timerRoutes.pause),
+        dismissEarlyReason: () => {
+            earlyReasonPrompt.value = null;
+        },
+        pause: (choice) => verb(timerRoutes.pause, choice === undefined ? {} : { reason: choice.reason, note: choice.note }),
         resume: () => verb(timerRoutes.resume),
         stop,
     };

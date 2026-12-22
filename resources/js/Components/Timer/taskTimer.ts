@@ -3,6 +3,7 @@ import { readonly, ref } from 'vue';
 import type { Ref } from 'vue';
 import { fetchWithTimeout } from '@/lib/net';
 import { isSessionLive, reportResponse } from '@/lib/session';
+import type { BreakChoice } from '@/Components/Timer/mainTimer';
 import { newUuid, useTimer } from '@/Components/Timer/timer';
 
 /**
@@ -94,20 +95,34 @@ export const CLOCK_IN_CONFIRM_TEXT = 'Clock in and start?';
 const busy = ref(false);
 
 /**
- * Which ▶ is asking "Clock in and start?" right now: the task and the component instance that
- * asked. Only that instance draws the dialog, so two hundred cards do not mount two hundred.
+ * What a ▶ is asking before it can start, and which one. `clock_in`: "Clock in and start?"
+ * (office/Admin, `errors.clock_in`). `early_reason`: the remote main timer's "your last working
+ * day ended early — why?" (`errors.early_reason`, decision 13-03).
  */
-const prompt = ref<{ taskId: number; owner: symbol } | null>(null);
+export type TaskTimerPromptKind = 'clock_in' | 'early_reason';
+
+export interface TaskTimerPrompt {
+    taskId: number;
+    owner: symbol;
+    kind: TaskTimerPromptKind;
+}
+
+/**
+ * Which ▶ is asking right now: the task, the component instance that asked, and the question.
+ * Only that instance draws the dialog, so two hundred cards do not mount two hundred.
+ */
+const prompt = ref<TaskTimerPrompt | null>(null);
 
 /** Set when this tab knows an office/Admin timer is open; `TaskTimerPulse` beats while true. */
 const pulseWanted = ref(false);
 
 export interface TaskTimerActions {
     busy: Readonly<Ref<boolean>>;
-    prompt: Readonly<Ref<{ taskId: number; owner: symbol } | null>>;
+    prompt: Readonly<Ref<TaskTimerPrompt | null>>;
     pulseWanted: Readonly<Ref<boolean>>;
-    start: (taskId: number, owner: symbol, options?: { clockIn?: boolean; onSettled?: () => void }) => void;
-    pause: (onSettled?: () => void) => void;
+    start: (taskId: number, owner: symbol, options?: { clockIn?: boolean; earlyReason?: string; onSettled?: () => void }) => void;
+    /** A remote person's ⏸ is a break and carries why (`choice`); office/Admin send none. */
+    pause: (onSettled?: () => void, choice?: BreakChoice) => void;
     resume: (onSettled?: () => void) => void;
     stop: (onSettled?: () => void) => void;
     dismissPrompt: () => void;
@@ -144,12 +159,16 @@ function post(url: string, data: Record<string, unknown>, handlers: { onError?: 
 export function useTaskTimer(canTrackTime: boolean): TaskTimerActions {
     return {
         busy: readonly(busy) as Readonly<Ref<boolean>>,
-        prompt: readonly(prompt) as Readonly<Ref<{ taskId: number; owner: symbol } | null>>,
+        prompt: readonly(prompt) as Readonly<Ref<TaskTimerPrompt | null>>,
         pulseWanted: readonly(pulseWanted) as Readonly<Ref<boolean>>,
         start(taskId, owner, options = {}) {
             post(
                 taskTimerRoutes.start(taskId),
-                { client_uuid: newUuid(), ...(options.clockIn ? { clock_in: true } : {}) },
+                {
+                    client_uuid: newUuid(),
+                    ...(options.clockIn ? { clock_in: true } : {}),
+                    ...(options.earlyReason !== undefined ? { early_reason: options.earlyReason } : {}),
+                },
                 {
                     canTrackTime,
                     onSuccess: () => {
@@ -157,16 +176,19 @@ export function useTaskTimer(canTrackTime: boolean): TaskTimerActions {
                         pulseWanted.value = !canTrackTime;
                     },
                     onError: (errors) => {
-                        // The one refusal the screen answers with a question rather than a flash.
+                        // The refusals the screen answers with a question rather than a flash.
                         if (errors.clock_in !== undefined && !options.clockIn) {
-                            prompt.value = { taskId, owner };
+                            prompt.value = { taskId, owner, kind: 'clock_in' };
+                        } else if (errors.early_reason !== undefined) {
+                            prompt.value = { taskId, owner, kind: 'early_reason' };
                         }
                     },
                     onSettled: options.onSettled,
                 },
             );
         },
-        pause: (onSettled) => post(taskTimerRoutes.pause, {}, { canTrackTime, onSettled }),
+        pause: (onSettled, choice) =>
+            post(taskTimerRoutes.pause, choice === undefined ? {} : { reason: choice.reason, note: choice.note }, { canTrackTime, onSettled }),
         resume: (onSettled) => post(taskTimerRoutes.resume, {}, { canTrackTime, onSettled }),
         stop: (onSettled) =>
             post(taskTimerRoutes.stop, {}, {

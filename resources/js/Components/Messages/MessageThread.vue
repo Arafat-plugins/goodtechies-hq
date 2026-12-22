@@ -755,8 +755,11 @@ function grow(): void {
         return;
     }
 
+    // The client, 23 Dec 2026: a scrollbar showed inside the box on Android from the second line.
+    // The box grows to fit, so no bar is drawn (the classes hide it); past the cap it still scrolls
+    // by touch. +2 px: Android's WebView rounds line heights, which left scrollHeight a pixel over.
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, composerPinned.value ? COMPOSER_PINNED_MAX_PX : COMPOSER_MAX_PX)}px`;
+    el.style.height = `${Math.min(el.scrollHeight + 2, composerPinned.value ? COMPOSER_PINNED_MAX_PX : COMPOSER_MAX_PX)}px`;
 }
 
 function clearPicked(): void {
@@ -3123,7 +3126,7 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                         :aria-describedby="fieldError ? errorId : undefined"
                         :aria-invalid="fieldError ? true : undefined"
                         rows="1"
-                        class="max-h-29 min-h-8 min-w-0 flex-1 basis-24 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-1.5 py-1.5 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+                        class="max-h-29 min-h-8 min-w-0 flex-1 basis-24 resize-none overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-none border-0 bg-transparent px-1.5 py-1.5 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
                         @input="onComposerInput(); trackSelection()"
                         @keydown.enter="onEnter"
                         @keydown.esc="onComposerEscape"
@@ -3222,7 +3225,7 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                             :aria-invalid="fieldError ? true : undefined"
                             rows="1"
                             :placeholder="(placeholder ?? (isAnnouncements ? 'Tell everybody.' : 'Say something.')) || undefined"
-                            class="max-h-40 min-h-9 min-w-0 flex-1 basis-24 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-1.5 py-2 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+                            class="max-h-40 min-h-9 min-w-0 flex-1 basis-24 resize-none overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-none border-0 bg-transparent px-1.5 py-2 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
                             @input="onComposerInput(); trackSelection()"
                             @keydown.enter="onEnter"
                             @keydown.esc="onComposerEscape"

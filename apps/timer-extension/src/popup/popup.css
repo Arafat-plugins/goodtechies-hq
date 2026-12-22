@@ -25,6 +25,23 @@
     margin-bottom: 2px;
 }
 
+.popup textarea {
+    display: block;
+    width: 100%;
+    padding: var(--s-1) var(--s-3);
+    font: inherit;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    resize: none;
+}
+
+.popup textarea:focus {
+    outline: 3px solid var(--focus);
+    outline-offset: 1px;
+}
+
 .bar {
     display: flex;
     align-items: center;
@@ -123,6 +140,31 @@ details p {
 
 .left-line {
     font-weight: 600;
+}
+
+/* Today per task (docs/extension-api.md §4a): a short list that scrolls inside itself. */
+.by-task {
+    max-height: 72px;
+    overflow-y: auto;
+    margin: var(--s-1) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.by-task:empty {
+    display: none;
+}
+
+.by-task li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s-2);
+}
+
+.by-task .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .visually-hidden {

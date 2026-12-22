@@ -46,3 +46,8 @@ test('the popup line appears only after a stop the server made', () => {
     assert.equal(stopLine({ running: { id: 1, state: 'running' } }), null);
     assert.equal(stopLine(undefined), null);
 });
+
+test('a general-work entry (no task) the server stopped is announced without a task name', () => {
+    const notice = stopNotice(running, stopped({ task: null }));
+    assert.match(notice.message, /^Your timer stopped at /);
+});

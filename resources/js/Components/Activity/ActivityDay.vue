@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
+import { Coffee, Flag } from '@lucide/vue';
 import { computed } from 'vue';
-import type { ActivityDayPayload, ActivitySession } from '@/Components/Activity/activity';
+import type { ActivityBreak, ActivityDayPayload, ActivitySession } from '@/Components/Activity/activity';
 import ActivityDayTimeline from '@/Components/Activity/ActivityDayTimeline.vue';
 import ActivityMonthCalendar from '@/Components/Activity/ActivityMonthCalendar.vue';
 import ProgramTable from '@/Components/Activity/ProgramTable.vue';
@@ -9,14 +10,16 @@ import SiteTable from '@/Components/Activity/SiteTable.vue';
 import DateStepper from '@/Components/DateStepper.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import type { StatusKey } from '@/Components/StatusBadge.vue';
+import { entryTaskName } from '@/Components/Timer/mainTimer';
 import { formatDuration } from '@/Components/Timer/timer';
 import { Badge } from '@/Components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 
 /**
- * One person's day: the totals in one line, a card per timer session with its minute bar, and
- * the website table. Shared by "My activity" and the Admin's activity page.
+ * One person's day: the totals in one line, a card per timer session with its minute bar, the
+ * breaks and why (decision 13-03), and the website table. Shared by "My activity" and the
+ * Admin's activity page. A day that finished early says so, with the reason written for it.
  */
 const props = defineProps<{
     activity: ActivityDayPayload;
@@ -54,6 +57,14 @@ function span(session: ActivitySession): string {
     return `${clock(session.started_at)} – ${session.ended_at ? clock(session.ended_at) : 'now'}`;
 }
 
+/** Decision 13-03. Absent on a payload built before the main timer is the same as none. */
+const breaks = computed<ActivityBreak[]>(() => props.activity.breaks ?? []);
+const earlyFinish = computed(() => props.activity.early_finish ?? null);
+
+function breakSpan(item: ActivityBreak): string {
+    return `${clock(item.started_at)} – ${item.ended_at ? clock(item.ended_at) : 'now'}`;
+}
+
 const STATE_STATUS: Record<ActivitySession['state'], StatusKey> = {
     running: 'progress',
     paused: 'changes',
@@ -69,6 +80,19 @@ const STATE_STATUS: Record<ActivitySession['state'], StatusKey> = {
             :next-href="dayHref(activity.date.next)"
             :today-href="activity.date.value !== activity.date.today ? dayHref() : null"
         />
+
+        <!-- Decision 13-03: a short day says so, with the reason written for it. Words, not a tint alone. -->
+        <p
+            v-if="earlyFinish"
+            class="flex min-w-0 items-start gap-2 rounded-md bg-status-review-bg px-3 py-2 text-sm text-status-review-fg"
+            data-activity-early-finish
+        >
+            <Flag class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span class="min-w-0 break-words">
+                <span class="font-medium tabular-nums">Finished early: {{ formatDuration(earlyFinish.worked_seconds) }} of {{ formatDuration(earlyFinish.target_seconds) }}.</span>
+                Reason: {{ earlyFinish.reason }}
+            </span>
+        </p>
 
         <!-- Polish 031: one day, one line — and the month beside it as a calendar. -->
         <div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -95,13 +119,44 @@ const STATE_STATUS: Record<ActivitySession['state'], StatusKey> = {
                                     <TableCell class="whitespace-nowrap tabular-nums">{{ span(session) }}</TableCell>
                                     <TableCell class="min-w-0">
                                         <div class="flex min-w-0 flex-wrap items-center gap-2">
-                                            <span class="font-medium break-words">{{ session.task?.name ?? 'No task' }}</span>
+                                            <span class="font-medium break-words">{{ entryTaskName(session.task) }}</span>
                                             <span v-if="session.project" class="text-muted-foreground">{{ session.project.name }}</span>
                                             <StatusBadge :status="STATE_STATUS[session.state]" :label="session.state_label" size="sm" />
                                             <Badge v-if="!session.has_activity_data" variant="outline">No activity data</Badge>
                                         </div>
                                     </TableCell>
                                     <TableCell class="text-right tabular-nums">{{ formatDuration(session.elapsed_seconds) }}</TableCell>
+                                </TableRow>
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+
+                <!-- Decision 13-03: every break and why. No breaks, no section. -->
+                <Card v-if="breaks.length > 0" class="min-w-0 gap-4" data-activity-breaks>
+                    <CardHeader class="min-w-0">
+                        <CardTitle class="flex items-center gap-2 text-sm font-medium">
+                            <Coffee class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                            Breaks
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent class="min-w-0">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead class="text-xs text-muted-foreground uppercase">Time</TableHead>
+                                    <TableHead class="text-xs text-muted-foreground uppercase">Reason</TableHead>
+                                    <TableHead class="text-right text-xs text-muted-foreground uppercase">Length</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                <TableRow v-for="item in breaks" :key="item.started_at">
+                                    <TableCell class="whitespace-nowrap tabular-nums">{{ breakSpan(item) }}</TableCell>
+                                    <TableCell class="min-w-0 whitespace-normal">
+                                        <span class="font-medium">{{ item.label }}</span>
+                                        <span v-if="item.note" class="block text-xs break-words text-muted-foreground">{{ item.note }}</span>
+                                    </TableCell>
+                                    <TableCell class="text-right tabular-nums">{{ formatDuration(item.seconds) }}</TableCell>
                                 </TableRow>
                             </TableBody>
                         </Table>

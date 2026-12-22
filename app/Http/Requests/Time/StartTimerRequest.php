@@ -28,15 +28,28 @@ class StartTimerRequest extends TimerRequest
             // `exists` only says the row is there. WHOSE task it is, is decided by resolving it
             // through Task::visibleTo() in the controller, so timing against somebody else's
             // task answers 404 rather than a validation message that confirms it exists.
-            'task_id' => ['required', 'integer', 'exists:tasks,id'],
+            // Optional since decision 13-03: no task is GENERAL WORK, the main timer running with
+            // no task chosen (a remote person's "Start work").
+            'task_id' => ['nullable', 'integer', 'exists:tasks,id'],
             'client_uuid' => ['required', 'uuid'],
             'started_at' => ['nullable', 'date'],
+            // Why the last working day ended below target, when one is owed (WorkDayService).
+            'early_reason' => ['nullable', 'string', 'max:500'],
         ];
     }
 
-    public function taskId(): int
+    public function taskId(): ?int
     {
-        return (int) $this->validated('task_id');
+        $id = $this->validated('task_id');
+
+        return $id === null ? null : (int) $id;
+    }
+
+    public function earlyReason(): ?string
+    {
+        $reason = $this->validated('early_reason');
+
+        return $reason === null ? null : (string) $reason;
     }
 
     public function clientUuid(): string

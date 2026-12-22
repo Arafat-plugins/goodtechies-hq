@@ -43,10 +43,51 @@
             </details>
         </section>
 
-        <!-- Paired, nothing running -->
+        <!-- Paired, nothing running: Start work (the early-finish reason first when one is owed) -->
         <section id="idle" class="stack" hidden>
             <p id="stop-line" class="notice" role="status" hidden></p>
             <form id="start-form" class="stack" novalidate>
+                <div id="early" hidden>
+                    <label for="early-reason" id="early-question"></label>
+                    <textarea id="early-reason" name="early_reason" rows="3" maxlength="500"></textarea>
+                </div>
+                <button type="submit" id="start" class="primary full" data-text="START_WORK"></button>
+            </form>
+            <div class="today">
+                <p class="today-line time" data-today></p>
+                <p class="left-line time" data-left></p>
+                <ul class="by-task time" data-by-task></ul>
+            </div>
+        </section>
+
+        <!-- The main timer: working / on a break -->
+        <section id="run" class="stack" hidden>
+            <p id="task-name" class="task-name"></p>
+            <p id="break-line" class="notice" role="status" hidden></p>
+            <p class="counter time" role="timer" aria-live="off">
+                <span class="visually-hidden" data-text="TIMER_LABEL"></span>
+                <span id="counter"></span>
+            </p>
+            <div class="row">
+                <button type="button" id="pause" class="secondary" data-text="BREAK"></button>
+                <button type="button" id="resume" class="primary" data-text="BACK_TO_WORK" hidden></button>
+                <button type="button" id="stop" class="danger" data-text="END_DAY"></button>
+            </div>
+            <form id="break-form" class="stack" novalidate hidden>
+                <div>
+                    <label for="break-reason" data-text="BREAK_REASON_LABEL"></label>
+                    <select id="break-reason" name="reason" required></select>
+                </div>
+                <div id="break-note-field" hidden>
+                    <label for="break-note" data-text="BREAK_NOTE_LABEL"></label>
+                    <input id="break-note" name="note" type="text" maxlength="200" autocomplete="off">
+                </div>
+                <div class="row">
+                    <button type="submit" id="break-go" class="primary" data-text="START_BREAK"></button>
+                    <button type="button" id="break-cancel" class="secondary" data-text="CANCEL"></button>
+                </div>
+            </form>
+            <form id="switch-form" class="stack" novalidate>
                 <div>
                     <label for="project" data-text="PROJECT_LABEL"></label>
                     <select id="project" name="project"></select>
@@ -56,29 +97,15 @@
                     <select id="task" name="task" required></select>
                 </div>
                 <p id="no-tasks" class="muted" data-text="NO_TASKS" hidden></p>
-                <button type="submit" id="start" class="primary full" data-text="START"></button>
+                <div class="row">
+                    <button type="submit" id="switch" class="secondary" data-text="SWITCH_TASK"></button>
+                    <button type="button" id="stop-task" class="secondary" data-text="STOP_TASK" hidden></button>
+                </div>
             </form>
             <div class="today">
                 <p class="today-line time" data-today></p>
                 <p class="left-line time" data-left></p>
-            </div>
-        </section>
-
-        <!-- Running / paused -->
-        <section id="run" class="stack" hidden>
-            <p id="task-name" class="task-name"></p>
-            <p class="counter time" role="timer" aria-live="off">
-                <span class="visually-hidden" data-text="TIMER_LABEL"></span>
-                <span id="counter"></span>
-            </p>
-            <div class="row">
-                <button type="button" id="pause" class="secondary" data-text="PAUSE"></button>
-                <button type="button" id="resume" class="primary" data-text="RESUME" hidden></button>
-                <button type="button" id="stop" class="danger" data-text="STOP"></button>
-            </div>
-            <div class="today">
-                <p class="today-line time" data-today></p>
-                <p class="left-line time" data-left></p>
+                <ul class="by-task time" data-by-task></ul>
             </div>
         </section>
     </main>

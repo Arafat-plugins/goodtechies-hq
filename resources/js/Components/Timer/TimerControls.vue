@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { CloudOff, Flag, Pause, Play, Square } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { ArrowRightLeft, CircleStop, CloudOff, Coffee, Flag, Play, Square } from '@lucide/vue';
+import { computed, ref, useId, watch } from 'vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import type { StatusKey } from '@/Components/StatusBadge.vue';
+import BreakReasonDialog from '@/Components/Timer/BreakReasonDialog.vue';
+import EarlyFinishDialog from '@/Components/Timer/EarlyFinishDialog.vue';
+import type { BreakChoice } from '@/Components/Timer/mainTimer';
+import { breakLine, entryTaskName } from '@/Components/Timer/mainTimer';
 import type { TimeableTask } from '@/Components/Timer/timer';
 import { formatClock, formatDuration, OFFLINE_STOP_TEXT, spokenDuration, useTimer } from '@/Components/Timer/timer';
 import { Button } from '@/Components/ui/button';
@@ -11,7 +15,13 @@ import { NativeSelect, NativeSelectOption } from '@/Components/ui/native-select'
 import { cn } from '@/lib/utils';
 
 /**
- * Start / Pause / Resume / Stop, the live counter, and today's total against the target.
+ * The main timer (decision 13-03, docs/extension-api.md §4a): *Start work*, a task to switch the
+ * time to, *Stop task*, *Break* (with why), *Back to work* and *End day* — plus the live counter
+ * and today's total against the target.
+ *
+ * The day is ONE timer. Nothing running: *Start work* opens general work (asking first for the
+ * reason a short last day ended early, when one is owed). Running: the time goes to the task
+ * picked, or back to general work with *Stop task*; hours keep counting through a switch.
  *
  * One control cluster, mounted in three places — the persistent bar, the task-detail widget and
  * the Time page — because three copies of "which button is showing right now" is two copies
@@ -34,9 +44,9 @@ import { cn } from '@/lib/utils';
 
 const props = withDefaults(
     defineProps<{
-        /** The picker's options. Without them the control can resume and stop but not start. */
+        /** The switch picker's options. Without them the control still starts general work. */
         tasks?: TimeableTask[];
-        /** Start on this task and offer no picker — the task-detail mount. */
+        /** Start on (or switch to) this task and offer no picker — the task-detail mount. */
         taskId?: number | null;
         /** `bar` is the compact one-line form; `panel` stacks. */
         variant?: 'bar' | 'panel';
@@ -45,21 +55,29 @@ const props = withDefaults(
 );
 
 const timer = useTimer();
+const owner = Symbol('timer-controls');
+const pickerId = useId();
 
-/** The picker's selection. Defaults to the first task so Start is one click, not two. */
-const chosen = ref<number | null>(props.taskId ?? props.tasks[0]?.id ?? null);
+const running = computed(() => timer.running.value);
+const isThisTask = computed(() => props.taskId !== null && running.value?.task?.id === props.taskId);
+/** What the time is going to right now: the task's name, or "General work". */
+const workingOn = computed(() => (running.value ? entryTaskName(running.value.task) : ''));
+
+/** The tasks the time could switch to — every one but the task already running. */
+const switchable = computed(() => props.tasks.filter((task) => task.id !== running.value?.task?.id));
+
+/** The switch picker's selection. Defaults to the first other task so Switch is one click. */
+const chosen = ref<number | null>(null);
 
 watch(
-    () => props.tasks,
+    switchable,
     (tasks) => {
-        if (props.taskId === null && (chosen.value === null || !tasks.some((task) => task.id === chosen.value))) {
+        if (chosen.value === null || !tasks.some((task) => task.id === chosen.value)) {
             chosen.value = tasks[0]?.id ?? null;
         }
     },
+    { immediate: true },
 );
-
-const running = computed(() => timer.running.value);
-const isThisTask = computed(() => props.taskId === null || running.value?.task?.id === props.taskId);
 
 const clock = computed(() => formatClock(timer.elapsedSeconds.value));
 
@@ -92,9 +110,9 @@ const stateLabel = computed(() => {
         case 'running':
             return 'Running';
         case 'paused':
-            return 'Paused';
+            return 'On a break';
         default:
-            return 'No timer going';
+            return 'Not working';
     }
 });
 
@@ -130,20 +148,73 @@ watch(
         }
 
         if (now === 'idle' && (before === 'running' || before === 'paused')) {
-            announcement.value = `Timer stopped. ${spokenDuration(timer.state.value?.today.counted_seconds ?? 0)} recorded today.`;
+            announcement.value = `Day ended. ${spokenDuration(timer.state.value?.today.counted_seconds ?? 0)} recorded today.`;
 
             return;
         }
 
-        announcement.value = `Timer ${stateLabel.value.toLowerCase()}.`;
+        announcement.value = now === 'paused' ? 'On a break.' : `Timer ${stateLabel.value.toLowerCase()}.`;
     },
 );
 
-function start(): void {
-    const id = props.taskId ?? chosen.value;
+/* ------------------------------------------------------------- the early finish */
 
-    if (id !== null) {
-        timer.start(id);
+/** The start waiting on the early-finish reason: which task (null = general work). */
+const earlyAsk = ref<{ taskId: number | null } | null>(null);
+
+// The server refused a start from THIS control for a missing reason: ask it here.
+watch(
+    () => timer.earlyReasonPrompt.value,
+    (prompt) => {
+        if (prompt !== null && prompt.owner === owner) {
+            earlyAsk.value = { taskId: prompt.taskId };
+            timer.dismissEarlyReason();
+        }
+    },
+);
+
+/**
+ * Start (or switch). From nothing with a reason owed, the question comes first; the state says
+ * so before the server has to refuse. While working the time just switches — no question.
+ */
+function requestStart(taskId: number | null): void {
+    if (running.value === null && timer.state.value?.early_finish) {
+        earlyAsk.value = { taskId };
+
+        return;
+    }
+
+    timer.start(taskId, { owner });
+}
+
+function onEarlyReason(reason: string): void {
+    const ask = earlyAsk.value;
+
+    earlyAsk.value = null;
+
+    if (ask !== null) {
+        timer.start(ask.taskId, { earlyReason: reason, owner });
+    }
+}
+
+function onEarlyOpen(open: boolean): void {
+    if (!open) {
+        earlyAsk.value = null;
+    }
+}
+
+/* ------------------------------------------------------------------- the break */
+
+const breakOpen = ref(false);
+
+function onBreak(choice: BreakChoice): void {
+    breakOpen.value = false;
+    timer.pause(choice);
+}
+
+function switchToChosen(): void {
+    if (chosen.value !== null) {
+        requestStart(chosen.value);
     }
 }
 </script>
@@ -164,7 +235,7 @@ function start(): void {
     >
         <!--
             The state, always as a word — the badge prints its own label, so with the tint
-            removed the line still says "Paused".
+            removed the line still says "On a break".
         -->
         <p class="flex min-w-0 shrink-0 items-center gap-2 text-sm">
             <StatusBadge :status="stateTone" :label="stateLabel" size="sm" />
@@ -195,63 +266,107 @@ function start(): void {
             width. The full name stays in the tooltip and in the text itself (the accessible name).
         -->
         <div
-            v-if="running?.task"
+            v-if="running"
             data-timer-title
-            :title="running.project ? `${running.task.name} — ${running.project.name}` : running.task.name"
+            :title="running.project ? `${workingOn} — ${running.project.name}` : workingOn"
             :class="cn('min-w-0', variant === 'bar' && 'flex-1 basis-24')"
         >
-            <p class="truncate text-sm font-medium">{{ running.task.name }}</p>
+            <p class="truncate text-sm font-medium">{{ workingOn }}</p>
             <p v-if="running.project" class="truncate text-xs text-muted-foreground">
                 {{ running.project.name }}
             </p>
-        </div>
-
-        <!-- The picker, when there is a choice to make. -->
-        <div v-if="!running && taskId === null" :class="cn('min-w-0', variant === 'bar' ? 'w-56' : 'w-full')">
-            <Label class="sr-only" for="timer-task">Task to track</Label>
-            <NativeSelect v-if="tasks.length > 0" id="timer-task" v-model="chosen">
-                <NativeSelectOption v-for="task in tasks" :key="task.id" :value="task.id">
-                    {{ task.title }}{{ task.project ? ` — ${task.project}` : '' }}
-                </NativeSelectOption>
-            </NativeSelect>
-            <p v-else class="text-sm text-muted-foreground">
-                Nothing assigned to you is open, so there is nothing to time yet.
+            <!-- On a break: the reason in words, and the note when there is one. -->
+            <p v-if="running.state === 'paused'" class="truncate text-xs text-muted-foreground" data-timer-break>
+                {{ breakLine(timer.state.value?.break) }}<template v-if="timer.state.value?.break?.note"> · {{ timer.state.value.break.note }}</template>
             </p>
         </div>
 
+        <!-- Working: the task to switch the time to. Hours keep counting through a switch. -->
+        <div
+            v-if="running && running.state === 'running' && taskId === null && switchable.length > 0"
+            :class="cn('flex min-w-0 items-center gap-2', variant === 'bar' ? 'w-72 max-w-full' : 'w-full')"
+        >
+            <Label class="sr-only" :for="pickerId">Switch to task</Label>
+            <NativeSelect :id="pickerId" v-model="chosen" class="min-w-0 flex-1" data-timer-switch>
+                <NativeSelectOption v-for="task in switchable" :key="task.id" :value="task.id">
+                    {{ task.title }}{{ task.project ? ` — ${task.project}` : '' }}
+                </NativeSelectOption>
+            </NativeSelect>
+            <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                class="shrink-0"
+                :disabled="timer.busy.value || chosen === null"
+                @click="switchToChosen"
+            >
+                <ArrowRightLeft aria-hidden="true" />
+                Switch
+            </Button>
+        </div>
+
         <div class="flex shrink-0 flex-wrap items-center gap-2">
+            <!-- Nothing running: the day starts on general work — or, on a task's page, on that task. -->
             <Button
                 v-if="!running"
                 type="button"
                 size="sm"
-                :disabled="timer.busy.value || timer.stopPending.value || (taskId === null && chosen === null)"
-                @click="start"
+                :disabled="timer.busy.value || timer.stopPending.value"
+                data-timer-start
+                @click="requestStart(taskId)"
             >
                 <Play aria-hidden="true" />
-                Start
+                {{ taskId === null ? 'Start work' : 'Start' }}
             </Button>
 
-            <Button
-                v-if="running && running.state === 'running'"
-                type="button"
-                size="sm"
-                variant="outline"
-                :disabled="timer.busy.value"
-                @click="timer.pause"
-            >
-                <Pause aria-hidden="true" />
-                Pause
-            </Button>
+            <template v-if="running && running.state === 'running'">
+                <Button
+                    v-if="taskId !== null && !isThisTask"
+                    type="button"
+                    size="sm"
+                    :disabled="timer.busy.value"
+                    @click="requestStart(taskId)"
+                >
+                    <ArrowRightLeft aria-hidden="true" />
+                    Switch to this task
+                </Button>
+
+                <Button
+                    v-if="running.task !== null && (taskId === null || isThisTask)"
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    :disabled="timer.busy.value"
+                    data-timer-stop-task
+                    @click="requestStart(null)"
+                >
+                    <CircleStop aria-hidden="true" />
+                    Stop task
+                </Button>
+
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    :disabled="timer.busy.value"
+                    data-timer-break-button
+                    @click="breakOpen = true"
+                >
+                    <Coffee aria-hidden="true" />
+                    Break
+                </Button>
+            </template>
 
             <Button
                 v-if="running && running.state === 'paused'"
                 type="button"
                 size="sm"
                 :disabled="timer.busy.value"
+                data-timer-resume
                 @click="timer.resume"
             >
                 <Play aria-hidden="true" />
-                Resume
+                Back to work
             </Button>
 
             <Button
@@ -260,10 +375,11 @@ function start(): void {
                 size="sm"
                 variant="outline"
                 :disabled="timer.busy.value"
+                data-timer-end-day
                 @click="timer.stop"
             >
                 <Square aria-hidden="true" />
-                Stop
+                End day
             </Button>
 
             <slot name="actions" />
@@ -311,9 +427,9 @@ function start(): void {
             entry at the last check-in it heard, so nothing is counted for a closed laptop.
         </p>
 
-        <p v-if="running && !isThisTask" class="w-full text-xs text-muted-foreground">
-            Your timer is on another task. Stop it before starting one here — only one session
-            can be open at a time.
+        <p v-if="running && taskId !== null && !isThisTask" class="w-full text-xs text-muted-foreground">
+            Your time is going to {{ running.task === null ? 'general work' : 'another task' }}.
+            Switch to this task to put the time here — the day keeps counting.
         </p>
 
         <!--
@@ -322,5 +438,20 @@ function start(): void {
             read a clock.
         -->
         <p class="sr-only" role="status" aria-live="polite">{{ announcement }}</p>
+
+        <EarlyFinishDialog
+            :open="earlyAsk !== null"
+            :early-finish="timer.state.value?.early_finish ?? null"
+            :busy="timer.busy.value"
+            @update:open="onEarlyOpen"
+            @submit="onEarlyReason"
+        />
+
+        <BreakReasonDialog
+            v-model:open="breakOpen"
+            :reasons="timer.state.value?.break_reasons ?? null"
+            :busy="timer.busy.value"
+            @submit="onBreak"
+        />
     </div>
 </template>

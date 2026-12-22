@@ -2,10 +2,14 @@
 import { usePage } from "@inertiajs/vue3";
 import { Pause, Play } from "@lucide/vue";
 import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
+import BreakReasonDialog from "@/Components/Timer/BreakReasonDialog.vue";
+import EarlyFinishDialog from "@/Components/Timer/EarlyFinishDialog.vue";
+import type { BreakChoice } from "@/Components/Timer/mainTimer";
 import {
     formatClock,
     formatDuration,
     spokenDuration,
+    useTimer,
 } from "@/Components/Timer/timer";
 import type { MyTaskTimer } from "@/Components/Timer/taskTimer";
 import {
@@ -57,6 +61,11 @@ import {
  *
  * The "Clock in and start?" confirm is drawn by the instance that asked, and only while it is
  * asking (`prompt.owner`), so a board of two hundred cards mounts no dialog until one is needed.
+ *
+ * **A remote person's ▶ and ⏸ drive the main timer** (decision 13-03): ▶ from nothing may be
+ * refused for a missing early-finish reason (`errors.early_reason`), which opens the same
+ * `EarlyFinishDialog` the main timer asks with and retries with `early_reason`; ⏸ is a break and
+ * asks why with the same `BreakReasonDialog`. Office people and Admins are unchanged.
  */
 
 const props = withDefaults(
@@ -84,6 +93,8 @@ const canTrackTime = computed(
 );
 const actions = useTaskTimer(canTrackTime.value);
 const owner = Symbol("task-timer");
+/** The remote main timer's store — read for its break reasons and early-finish day only. */
+const mainTimer = useTimer();
 
 const receivedAt = ref(Date.now());
 const now = ref(Date.now());
@@ -159,7 +170,17 @@ const description = computed(() =>
         : `${spokenDuration(total.value)} tracked`,
 );
 
-const asking = computed(() => actions.prompt.value?.owner === owner);
+const asking = computed(
+    () =>
+        actions.prompt.value?.owner === owner &&
+        actions.prompt.value.kind === "clock_in",
+);
+const askingEarly = computed(
+    () =>
+        actions.prompt.value?.owner === owner &&
+        actions.prompt.value.kind === "early_reason",
+);
+const breakOpen = ref(false);
 
 function settled(): void {
     emit("settled");
@@ -169,7 +190,11 @@ function onPrimary(): void {
     if (props.myTimer === null) {
         actions.start(props.taskId, owner, { onSettled: settled });
     } else if (props.myTimer.state === "running") {
-        actions.pause(settled);
+        if (canTrackTime.value) {
+            breakOpen.value = true;
+        } else {
+            actions.pause(settled);
+        }
     } else {
         actions.resume(settled);
     }
@@ -183,6 +208,19 @@ function onDialogOpen(open: boolean): void {
     if (!open) {
         actions.dismissPrompt();
     }
+}
+
+function onEarlyReason(reason: string): void {
+    actions.dismissPrompt();
+    actions.start(props.taskId, owner, {
+        earlyReason: reason,
+        onSettled: settled,
+    });
+}
+
+function onBreak(choice: BreakChoice): void {
+    breakOpen.value = false;
+    actions.pause(settled, choice);
 }
 
 const primaryLabel = computed(() =>
@@ -284,5 +322,22 @@ const PILL =
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+
+        <EarlyFinishDialog
+            v-if="askingEarly"
+            :open="askingEarly"
+            :early-finish="mainTimer.state.value?.early_finish ?? null"
+            :busy="actions.busy.value"
+            @update:open="onDialogOpen"
+            @submit="onEarlyReason"
+        />
+
+        <BreakReasonDialog
+            v-if="breakOpen"
+            v-model:open="breakOpen"
+            :reasons="mainTimer.state.value?.break_reasons ?? null"
+            :busy="actions.busy.value"
+            @submit="onBreak"
+        />
     </TooltipProvider>
 </template>

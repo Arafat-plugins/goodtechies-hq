@@ -1,0 +1,230 @@
+import XCTest
+
+/// The iPhone app, tested on GitHub's Mac in the iOS Simulator (.github/workflows/ios.yml), so the
+/// team does not have to install a build to find out whether it works.
+///
+/// Two kinds of test:
+/// - the LIVE site (erp.goodtechies.com) opens on the sign-in page — in light, dark and landscape,
+///   with a screenshot of each;
+/// - a TEST PAGE served as goodERP (`TestPage`, Debug builds only) with one button per thing the
+///   app does for the site: alert / confirm / prompt, links inside and outside, the file picker,
+///   downloads, the microphone (granted) and the camera (refused).
+///
+/// Every step leaves a screenshot in the result bundle; the workflow exports them as an artifact.
+final class GoodErpUITests: XCTestCase {
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    // MARK: - Helpers
+
+    private func launch(testPage: Bool) -> XCUIApplication {
+        let app = XCUIApplication()
+        if testPage {
+            app.launchEnvironment["GOODERP_TEST_PAGE"] = TestPage.html
+        }
+        app.launch()
+        return app
+    }
+
+    private func page(_ app: XCUIApplication) -> XCUIElement {
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 30), "the web view never appeared")
+        return web
+    }
+
+    /// A screenshot kept in the result bundle, named after the device so the sizes sort together.
+    private func snap(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "\(Self.device) — \(name)"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    private static var device: String {
+        ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? UIDevice.current.name
+    }
+
+    private func button(_ web: XCUIElement, _ label: String) -> XCUIElement {
+        let match = web.buttons[label].firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 15), "no \"\(label)\" button on the test page")
+        return match
+    }
+
+    /// Waits for the test page's result line to read `expected`.
+    @discardableResult
+    private func expectResult(_ web: XCUIElement, _ expected: String, timeout: TimeInterval = 15) -> Bool {
+        let line = web.staticTexts["result: \(expected)"]
+        let found = line.waitForExistence(timeout: timeout)
+        XCTAssertTrue(found, "result was not \"\(expected)\" — it was \"\(currentResult(web))\"")
+        return found
+    }
+
+    private func currentResult(_ web: XCUIElement) -> String {
+        web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'result:'")).firstMatch.label
+    }
+
+    private func signInPage(_ app: XCUIApplication) -> Bool {
+        let web = page(app)
+        let signIn = web.buttons["Sign in"].firstMatch
+        return signIn.waitForExistence(timeout: 60)
+    }
+
+    private func setDark(_ on: Bool) {
+        if #available(iOS 17.0, *) {
+            XCUIDevice.shared.appearance = on ? .dark : .light
+        }
+    }
+
+    // MARK: - The live site
+
+    func test1_LiveSiteOpensOnTheSignInPage() {
+        setDark(false)
+        let app = launch(testPage: false)
+        XCTAssertTrue(signInPage(app), "erp.goodtechies.com did not show its sign-in page in the app")
+        let web = page(app)
+        XCTAssertTrue(web.textFields.firstMatch.exists || web.otherElements["Email"].exists, "no email field on the sign-in page")
+        snap("1 sign-in (light)")
+
+        setDark(true)
+        sleep(2)
+        snap("2 sign-in (dark)")
+        setDark(false)
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        XCTAssertTrue(web.buttons["Sign in"].firstMatch.exists, "the sign-in page lost its button in landscape")
+        snap("3 sign-in (landscape)")
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    func test2_PullToReloadKeepsThePage() {
+        let app = launch(testPage: false)
+        XCTAssertTrue(signInPage(app))
+        let web = page(app)
+        web.swipeDown()
+        sleep(3)
+        XCTAssertTrue(web.buttons["Sign in"].firstMatch.waitForExistence(timeout: 30), "pull to reload lost the page")
+    }
+
+    // MARK: - What the app does for the site
+
+    func test3_AlertConfirmPrompt() {
+        let app = launch(testPage: true)
+        let web = page(app)
+        snap("4 test page")
+
+        button(web, "Show alert").tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "alert() showed nothing")
+        XCTAssertTrue(alert.staticTexts["Hello from goodERP"].exists)
+        snap("5 alert")
+        alert.buttons["OK"].tap()
+        expectResult(web, "alert done")
+
+        button(web, "Ask confirm").tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10), "confirm() showed nothing")
+        snap("6 confirm")
+        app.alerts.firstMatch.buttons["Cancel"].tap()
+        expectResult(web, "confirm false")
+
+        button(web, "Ask confirm").tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10))
+        app.alerts.firstMatch.buttons["OK"].tap()
+        expectResult(web, "confirm true")
+
+        button(web, "Ask prompt").tap()
+        let prompt = app.alerts.firstMatch
+        XCTAssertTrue(prompt.waitForExistence(timeout: 10), "prompt() showed nothing")
+        let field = prompt.textFields.firstMatch
+        XCTAssertEqual(field.value as? String, "Tapu", "the prompt's default text is missing")
+        field.tap()
+        field.typeText(" Rahman")
+        snap("7 prompt")
+        prompt.buttons["OK"].tap()
+        expectResult(web, "prompt Tapu Rahman")
+    }
+
+    func test4_GoodErpLinksStayInsideOtherSitesOpenInSafari() {
+        let app = launch(testPage: true)
+        let web = page(app)
+
+        web.links["Open goodERP in a new window"].firstMatch.tap()
+        XCTAssertTrue(web.buttons["Sign in"].firstMatch.waitForExistence(timeout: 60), "a goodERP target=_blank link did not open inside the app")
+        XCTAssertEqual(app.state, .runningForeground, "a goodERP link left the app")
+        snap("8 goodERP link stays inside")
+
+        let app2 = launch(testPage: true)
+        let web2 = page(app2)
+        web2.links["Open another site"].firstMatch.tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "another site did not open in Safari")
+        sleep(2)
+        snap("9 other site opens in Safari")
+        app2.activate()
+        XCTAssertTrue(app2.wait(for: .runningForeground, timeout: 10))
+    }
+
+    func test5_AttachAFileOffersPhotosAndFiles() {
+        let app = launch(testPage: true)
+        let web = page(app)
+        button(web, "Attach a file").tap()
+
+        // iOS's own menu for a file input: Photo Library / Take Photo / Choose File (the camera
+        // item is missing on a Simulator, which has none).
+        let library = app.buttons["Photo Library"].firstMatch
+        let files = app.buttons["Choose File"].firstMatch
+        let menu = library.waitForExistence(timeout: 10) || files.waitForExistence(timeout: 5)
+        XCTAssertTrue(menu, "the file input did not open iOS's photo / file menu")
+        snap("10 attach menu")
+
+        if files.exists {
+            files.tap()
+            sleep(3)
+            snap("11 choose file")
+            let cancel = app.buttons["Cancel"].firstMatch
+            if cancel.waitForExistence(timeout: 5) { cancel.tap() }
+        }
+    }
+
+    func test6_DownloadsOpenTheShareSheet() {
+        let app = launch(testPage: true)
+        let web = page(app)
+        button(web, "Download a file").tap()
+
+        let sheet = app.otherElements["ActivityListView"].firstMatch
+        let save = app.buttons["Save to Files"].firstMatch
+        let saveCell = app.cells["Save to Files"].firstMatch
+        let shown = sheet.waitForExistence(timeout: 20) || save.waitForExistence(timeout: 3) || saveCell.waitForExistence(timeout: 3)
+        XCTAssertTrue(shown, "a download did not open the share sheet")
+        snap("12 download share sheet")
+    }
+
+    func test7_MicrophoneForGoodErpOnlyAndNeverTheCamera() {
+        let app = launch(testPage: true)
+        let web = page(app)
+
+        // iOS asks once for the microphone; allow it, as a person recording a voice message would.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        button(web, "Try the microphone").tap()
+        let allow = springboard.alerts.buttons["Allow"].firstMatch
+        if allow.waitForExistence(timeout: 8) {
+            snap("13 microphone permission")
+            allow.tap()
+        }
+        let result = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'result: mic'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 20), "the microphone request never answered")
+        // "granted", or — on a Simulator with no microphone — a device error. Never NotAllowedError,
+        // which is what the app answers when it refuses.
+        XCTAssertFalse(result.label.contains("NotAllowedError"), "the app refused the microphone to goodERP: \(result.label)")
+        snap("14 microphone result")
+
+        button(web, "Try the camera").tap()
+        let camera = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'result: camera'")).firstMatch
+        XCTAssertTrue(camera.waitForExistence(timeout: 20), "the camera request never answered")
+        XCTAssertTrue(camera.label.contains("NotAllowedError") || camera.label.contains("NotFoundError"),
+                      "the camera should never be granted: \(camera.label)")
+    }
+}

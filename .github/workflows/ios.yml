@@ -1,6 +1,7 @@
 # goodERP for iPhone (December 2026). Apple builds iPhone apps only on a Mac, so this builds on
 # GitHub's macOS runner: tests the address rules, generates the Xcode project, builds an UNSIGNED
-# app and uploads goodERP-unsigned.ipa as the run's artifact. Signing happens when it is installed
+# app and uploads goodERP-unsigned.ipa as the run's artifact — and (job ui-test) runs the app in the
+# iOS Simulator on three device sizes with screenshots of every step. Signing happens when it is installed
 # (Sideloadly / AltStore with a free Apple ID, or Xcode / TestFlight with a paid account) — see
 # ios/README.md.
 #
@@ -60,4 +61,80 @@ jobs:
         with:
           name: goodERP-ios-unsigned
           path: ios/goodERP-unsigned.ipa
+          retention-days: 30
+
+  # The app tested in the iOS Simulator (ios/UITests): the live sign-in page in light, dark and
+  # landscape, then a test page served as goodERP for alert / confirm / prompt, links inside and
+  # outside, the file picker, downloads, the microphone (granted) and the camera (refused). On a
+  # small iPhone, a large iPhone and an iPad. Every step leaves a screenshot: the artifact
+  # "goodERP-ios-screenshots" shows the app without installing it.
+  ui-test:
+    if: github.repository == 'Arafat-plugins/goodtechies-hq'
+    # One Mac at a time, after the build: GitHub's free macOS pool would not hand this repository
+    # four machines at once (run 51019517645: three jobs "not acquired … after multiple attempts").
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - label: small-iphone
+            devices: "iPhone SE|iPhone 16e|iPhone 13 mini"
+          - label: large-iphone
+            devices: "iPhone 16 Pro Max|iPhone 17 Pro Max|iPhone 15 Pro Max|iPhone 16 Plus"
+          - label: ipad
+            devices: "iPad (|iPad Air|iPad Pro"
+    defaults:
+      run:
+        working-directory: ios
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: App icon (1024 px from the 512 px brand icon)
+        run: sips -z 1024 1024 icon-source-512.png --out goodERP/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Pick the simulator
+        id: sim
+        run: |
+          IFS='|' read -ra names <<< "${{ matrix.devices }}"
+          id=$(python3 scripts/pick-simulator.py "${names[@]}")
+          xcrun simctl list devices | grep "$id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$id" || true
+          xcrun simctl bootstatus "$id" -b
+
+      - name: Run the UI tests
+        run: |
+          set -o pipefail
+          xcodebuild test -project goodERP.xcodeproj -scheme goodERP -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.id }}" \
+            -resultBundlePath "results/${{ matrix.label }}.xcresult" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee xcodebuild.log | grep -E "Test Case|error:|failed|passed|\*\*" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" xcodebuild.log
+
+      - name: Export the screenshots
+        if: always()
+        run: |
+          mkdir -p screenshots/${{ matrix.label }}
+          if [ -d "results/${{ matrix.label }}.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "results/${{ matrix.label }}.xcresult" \
+              --output-path "screenshots/${{ matrix.label }}" || true
+            ls -la "screenshots/${{ matrix.label }}" | head -40
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: goodERP-ios-screenshots-${{ matrix.label }}
+          path: |
+            ios/screenshots/${{ matrix.label }}
+            ios/xcodebuild.log
           retention-days: 30

@@ -115,10 +115,11 @@ namespace GoodErpTimer
             view.SetConnectDefaults(store.Server, store.DeviceName);
             view.Connect = Connect;
             view.Start = StartTask;
-            view.WantsTasks = delegate { var t = LoadTasks(true); };
-            view.Pause = delegate { var t = Act("/api/timer/pause"); };
+            view.WantsTasks = delegate { var t = LoadTasks(false); };
+            view.WantsWeek = delegate(int offset) { var t = LoadWeek(offset); };
+            view.TakeBreak = delegate(string reason, string note) { var t = Act("/api/timer/pause", reason, note); };
             view.Resume = delegate { var t = Act("/api/timer/resume"); };
-            view.Stop = delegate { var t = Act("/api/timer/stop"); };
+            view.EndDay = delegate { var t = Act("/api/timer/stop"); };
             view.MeetingChanged = delegate(bool on) { SetMeeting(on); };
             view.AutostartChanged = delegate(bool on) { Store.StartsWithWindows = on; };
             view.OpenSite = OpenSite;
@@ -132,7 +133,7 @@ namespace GoodErpTimer
             OpenWindow(false);
         }
 
-        /// <summary>Open (or, from the tray, toggle) the window, with the task list fresh when nothing runs.</summary>
+        /// <summary>Open (or, from the tray, toggle) the window, with the task list fresh.</summary>
         private void OpenWindow(bool toggle)
         {
             Render();
@@ -144,8 +145,9 @@ namespace GoodErpTimer
             {
                 view.Show();
             }
-            if (store.Paired && EntryState() == null)
+            if (store.Paired)
             {
+                // The Timer tab lists tasks to start (or switch to) whether or not a timer runs.
                 var t = LoadTasks(false);
             }
         }
@@ -160,6 +162,12 @@ namespace GoodErpTimer
                 User = store.UserName,
                 Online = online,
                 EntryState = EntryState(),
+                TaskId = (long)Json.Num(Json.Obj(running, "task"), "id", 0),
+                BreakLabel = Json.Str(Json.Obj(state, "break"), "label"),
+                BreakNote = Json.Str(Json.Obj(state, "break"), "note"),
+                BreakReasons = Json.List(state, "break_reasons"),
+                EarlyFinish = Json.Obj(state, "early_finish"),
+                ByTask = Json.List(today, "by_task"),
                 Task = Json.Str(Json.Obj(running, "task"), "name"),
                 Project = Json.Str(Json.Obj(running, "project"), "name"),
                 Elapsed = Elapsed(),
@@ -169,7 +177,31 @@ namespace GoodErpTimer
                 NowProgram = nowProgram,
                 Meeting = DateTime.UtcNow < manualMeetingUntilUtc,
                 Autostart = Store.StartsWithWindows,
+                Recent = store.RecentTasks,
             });
+        }
+
+        private int? weekAsked;
+
+        /// <summary>The Reports tab's week (GET /api/timer/week): the person's own counted hours.</summary>
+        private async Task LoadWeek(int offset)
+        {
+            weekAsked = offset;
+            ApiResult res = await api.Send(store.Server, store.Token, "GET", "/api/timer/week?offset=" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture), null);
+            online = !res.Offline;
+            if (res.Status == 401)
+            {
+                Unpaired();
+                return;
+            }
+            if (res.Ok)
+            {
+                view.SetWeek(Json.Obj(res.Data, "week"));
+            }
+            else
+            {
+                view.WeekFailed(res.Offline ? "goodERP could not be reached. The week shows again when you are back online." : "The week could not be loaded.");
+            }
         }
 
         private async Task LoadTasks(bool force)
@@ -242,10 +274,10 @@ namespace GoodErpTimer
         private void BuildMenu()
         {
             statusItem = new ToolStripMenuItem("goodERP Timer") { Enabled = false };
-            startItem = new ToolStripMenuItem("Start a timer…", null, delegate { OpenWindow(false); });
-            pauseItem = new ToolStripMenuItem("Pause", null, delegate { var t = Act("/api/timer/pause"); });
-            resumeItem = new ToolStripMenuItem("Resume", null, delegate { var t = Act("/api/timer/resume"); });
-            stopItem = new ToolStripMenuItem("Stop", null, delegate { var t = Act("/api/timer/stop"); });
+            startItem = new ToolStripMenuItem("Start work", null, delegate { OpenWindow(false); view.AskStartWork(); });
+            pauseItem = new ToolStripMenuItem("Take a break…", null, delegate { OpenWindow(false); view.AskBreak(); });
+            resumeItem = new ToolStripMenuItem("Back to work", null, delegate { var t = Act("/api/timer/resume"); });
+            stopItem = new ToolStripMenuItem("End day", null, delegate { var t = Act("/api/timer/stop"); });
             meetingItem = new ToolStripMenuItem("I'm in a meeting or call (60 minutes)", null, delegate { SetMeeting(DateTime.UtcNow >= manualMeetingUntilUtc); });
             var windowItem = new ToolStripMenuItem("Open goodERP Timer", null, delegate { OpenWindow(false); });
             windowItem.Font = new Font(windowItem.Font, FontStyle.Bold);
@@ -273,8 +305,6 @@ namespace GoodErpTimer
             bool paired = store.Paired;
             string entryState = EntryState();
             statusItem.Text = StatusLine(140);
-            startItem.Visible = paired;
-            startItem.Text = entryState == null ? "Start a timer…" : "Switch to another task…";
             startItem.Visible = paired && entryState == null;
             pauseItem.Visible = paired && entryState == "running";
             resumeItem.Visible = paired && entryState == "paused";
@@ -315,12 +345,17 @@ namespace GoodErpTimer
             }
             else if (EntryState() == null)
             {
-                line = "goodERP Timer — no timer running";
+                line = "goodERP Timer — not working";
             }
             else
             {
-                string task = Json.Str(Json.Obj(Running(), "task"), "name") ?? "Task";
-                line = (EntryState() == "paused" ? "Paused " : "") + Times.Duration(Elapsed()) + " — " + task;
+                // The main timer (decision 13-03): today's total, and what the time goes to now.
+                double today = Json.Num(Json.Obj(state, "today"), "counted_seconds", 0) + Elapsed();
+                string label = Json.Str(Json.Obj(state, "break"), "label");
+                string now = EntryState() == "paused"
+                    ? "On a break" + (label == null ? "" : ": " + label)
+                    : Json.Str(Json.Obj(Running(), "task"), "name") ?? "General work";
+                line = Times.Duration(today) + " today — " + now;
             }
             return line.Length > max ? line.Substring(0, max - 1) + "…" : line;
         }
@@ -609,13 +644,39 @@ namespace GoodErpTimer
 
         // ================================================================== actions
 
-        private async Task<string> StartTask(long taskId, string project)
+        /// <summary>
+        /// Start work (no task: general work) or switch the main timer to a task (decision 13-03).
+        /// When the last working day ended early the server asks why first (422
+        /// early_reason_required): the window asks the person, and the start is sent again with it.
+        /// </summary>
+        private async Task<string> StartTask(long? taskId, string project)
         {
-            ApiResult started = await api.Send(store.Server, store.Token, "POST", "/api/timer/start", new Dictionary<string, object>
+            string earlyReason = null;
+            ApiResult started;
+            while (true)
             {
-                { "task_id", taskId },
-                { "client_uuid", Guid.NewGuid().ToString() },
-            });
+                var body = new Dictionary<string, object>
+                {
+                    { "task_id", taskId.HasValue ? (object)taskId.Value : null },
+                    { "client_uuid", Guid.NewGuid().ToString() },
+                };
+                if (earlyReason != null)
+                {
+                    body["early_reason"] = earlyReason;
+                }
+                started = await api.Send(store.Server, store.Token, "POST", "/api/timer/start", body);
+                if (started.Status == 422 && Json.Str(started.Data, "error") == "early_reason_required")
+                {
+                    AdoptState(Json.Obj(started.Data, "state"));
+                    earlyReason = await view.AskEarlyReason(Json.Obj(started.Data, "early_finish"));
+                    if (earlyReason == null)
+                    {
+                        return "Work was not started. Write why your last day ended early to start.";
+                    }
+                    continue;
+                }
+                break;
+            }
             online = !started.Offline;
             if (started.Status == 401)
             {
@@ -626,14 +687,18 @@ namespace GoodErpTimer
             {
                 return started.Offline ? "goodERP could not be reached." : (Json.Str(started.Data, "message") ?? "The timer could not start.");
             }
-            store.LastProject = project;
-            store.Save();
+            if (taskId.HasValue)
+            {
+                store.LastProject = project;
+                store.RecentTasks = Look.PushRecent(store.RecentTasks, taskId.Value, 8);
+                store.Save();
+            }
             lastExemptUtc = DateTime.UtcNow;
             AdoptState(started.Data);
             return null;
         }
 
-        private async Task Act(string path)
+        private async Task Act(string path, string reason = null, string note = null)
         {
             long entryId = (long)Json.Num(Running(), "id", 0);
             if (entryId <= 0)
@@ -644,7 +709,17 @@ namespace GoodErpTimer
             {
                 await Flush();
             }
-            ApiResult res = await api.Send(store.Server, store.Token, "POST", path, new Dictionary<string, object> { { "time_entry_id", entryId } });
+            var body = new Dictionary<string, object> { { "time_entry_id", entryId } };
+            if (reason != null)
+            {
+                // A break, with why (decision 13-03).
+                body["reason"] = reason;
+                if (!string.IsNullOrEmpty(note))
+                {
+                    body["note"] = note;
+                }
+            }
+            ApiResult res = await api.Send(store.Server, store.Token, "POST", path, body);
             online = !res.Offline;
             if (res.Status == 401)
             {
@@ -653,6 +728,10 @@ namespace GoodErpTimer
             }
             lastExemptUtc = DateTime.UtcNow;
             AdoptState(res.Ok ? res.Data : Json.Obj(res.Data, "state"));
+            if (res.Ok && path == "/api/timer/stop" && weekAsked.HasValue)
+            {
+                var w = LoadWeek(weekAsked.Value);
+            }
             if (res.Offline)
             {
                 Balloon("goodERP Timer", "goodERP could not be reached. Try again in a moment.");

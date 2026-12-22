@@ -114,6 +114,28 @@ internal static class SelfTest
         Equal(2, Json.List(d, "tasks").Count, "list");
         Check(Json.Read("not json") == null, "bad JSON is null, not an exception");
 
+        // ---- the modern window's rules
+        Equal("WR", Look.Initials("Website redesign"), "initials of two words");
+        Equal("WE", Look.Initials("Website"), "initials of one word");
+        Equal("\u2022", Look.Initials(null), "no project");
+        Equal("GI", Look.Initials("(goodERP) - internal"), "brackets and dashes are not initials");
+        Equal(78, Look.Percent(14040, 18000), "percent of the target");
+        Equal(0, Look.Percent(500, 0), "no target, no percent");
+        Equal(112, Look.Percent(20160, 18000), "past the target");
+        Equal("21 \u2013 27 Dec 2026", Look.WeekLabel(new DateTime(2026, 12, 21), new DateTime(2026, 12, 27)), "a week in one month");
+        Equal("30 Nov \u2013 6 Dec 2026", Look.WeekLabel(new DateTime(2026, 11, 30), new DateTime(2026, 12, 6)), "a week across two months");
+        Equal("28 Dec 2026 \u2013 3 Jan 2027", Look.WeekLabel(new DateTime(2026, 12, 28), new DateTime(2027, 1, 3)), "a week across two years");
+        Equal("4,1", string.Join(",", Look.Axis(0)), "an empty week still has an axis");
+        Equal("6,2", string.Join(",", Look.Axis(5.5 * 3600)), "5.5 h");
+        Equal("12,4", string.Join(",", Look.Axis(9 * 3600)), "9 h");
+        Equal("3,7,1,9", string.Join(",", Look.PushRecent(new long[] { 7, 3, 1, 9, 4 }, 3, 4)), "recent tasks");
+        var colours = new ProjectColours();
+        colours.Reset(new[] { "Website", "App", "website", null });
+        Equal(0, colours.Index(""), "no project sorts first");
+        Equal(1, colours.Index("App"), "sorted");
+        Equal(2, colours.Index("WEBSITE"), "any case");
+        Equal(3, colours.Index("New one"), "a new name gets the next colour");
+
         Console.WriteLine(failures == 0 ? "selftest: " + passes + " passed" : "selftest: " + failures + " FAILED, " + passes + " passed");
         return failures == 0 ? 0 : 1;
     }

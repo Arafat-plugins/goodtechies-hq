@@ -58,6 +58,26 @@ export interface ActivityProgram {
     share: number;
 }
 
+/** Decision 13-03: one break on the day — when, how long, and why. */
+export interface ActivityBreak {
+    started_at: string;
+    /** Null while the break is still going. */
+    ended_at: string | null;
+    seconds: number;
+    reason: string | null;
+    /** The reason in words; "No reason given" when none was. */
+    label: string;
+    note: string | null;
+}
+
+/** Decision 13-03: the day finished below target, and the reason written the next morning. */
+export interface ActivityEarlyFinish {
+    reason: string;
+    worked_seconds: number;
+    target_seconds: number;
+    written_at: string;
+}
+
 export interface ActivityDayPayload {
     date: TimeDateNav;
     employee: { id: number; name: string };
@@ -72,6 +92,10 @@ export interface ActivityDayPayload {
     /** Polish 031: the month around this day, tracked seconds per date. */
     month: { label: string; previous: string; next: string; days: { date: string; seconds: number }[] };
     legend: ActivityLegendItem[];
+    /** Decision 13-03: the day's breaks, oldest first. */
+    breaks: ActivityBreak[];
+    /** Set only when the day finished early and its reason has been written. */
+    early_finish: ActivityEarlyFinish | null;
 }
 
 const STATE_LABELS: Record<ActivityState, string> = {

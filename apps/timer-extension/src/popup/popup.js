@@ -4,14 +4,17 @@ import { TEXT } from '../ui/text.js';
 import { send, every, fmt } from '../ui/client.js';
 import { needsPermission, originOf } from '../lib/api.js';
 import { stopLine } from '../lib/stopNotice.js';
+import { controlsFor, earlyFinishQuestion, earlyReasonError, breakReasons, breakPayload, todayRows, formatHm } from '../lib/mainTimer.js';
 
 const $ = (id) => document.getElementById(id);
 
 let view = null;          // the worker's last view
 let reconnect = false;    // a reply said the token is gone
-let tasksLoaded = false;  // the task list is fetched once per "nothing running" stretch
+let tasksLoaded = false;  // the task list is fetched once per main-timer stretch
 let taskList = [];        // the open tasks last fetched; the project picker filters them
 let formFilled = false;   // server/device fields are prefilled once, then left to the person
+let earlyAsked = null;    // the early_finish of a 422 early_reason_required, until a start succeeds
+let breakOpen = false;    // the break reason form is showing
 let busy = false;
 
 // ---------------------------------------------------------------------------
@@ -89,7 +92,7 @@ async function run(cmd, payload) {
     showError('');
     try {
         const reply = await send(cmd, payload);
-        if (reply && reply.ok === false && !reply.offline) {
+        if (reply && reply.ok === false && !reply.offline && reply.data?.error !== 'early_reason_required') {
             showError(errorText(reply));
         }
         if (reply && reply.ok === false && !reply.view) {
@@ -106,7 +109,7 @@ async function run(cmd, payload) {
 }
 
 function setDisabled(on) {
-    for (const el of document.querySelectorAll('main button, main input, main select')) {
+    for (const el of document.querySelectorAll('main button, main input, main select, main textarea')) {
         el.disabled = on;
     }
 }
@@ -147,19 +150,39 @@ function render() {
     $('stop-line').textContent = line ?? '';
     $('stop-line').hidden = line === null;
 
-    if (m !== 'idle') {
+    // The main timer (docs/extension-api.md §4a): the task picker switches the running time.
+    if (m !== 'run') {
         tasksLoaded = false;
     } else if (!tasksLoaded) {
         tasksLoaded = true;
         loadTasks();
     }
 
+    const controls = m === 'run' || m === 'idle' ? controlsFor(view.state) : null;
+
+    if (m === 'idle') {
+        const early = controls.earlyFinish ?? earlyAsked;
+        $('early').hidden = early === null;
+        $('early-question').textContent = early === null ? '' : earlyFinishQuestion(early);
+    } else {
+        earlyAsked = null;
+    }
+
     if (m === 'run') {
-        const running = view.state.running;
-        $('task-name').textContent = running.task?.name ?? '';
-        const paused = running.state === 'paused';
+        const paused = controls.mode === 'break';
+        if (paused) {
+            breakOpen = false;
+        }
+        $('task-name').textContent = controls.taskLabel;
+        $('break-line').textContent = controls.breakLabel === null ? '' : TEXT.ON_BREAK.replace('LABEL', () => controls.breakLabel);
+        $('break-line').hidden = controls.breakLabel === null;
         $('pause').hidden = paused;
         $('resume').hidden = !paused;
+        $('break-form').hidden = !breakOpen;
+        $('switch-form').hidden = !controls.canSwitch || breakOpen;
+        $('stop-task').hidden = !controls.canStopTask;
+    } else {
+        breakOpen = false;
     }
 
     const chip = $('status-chip');
@@ -198,6 +221,21 @@ function tick() {
     for (const el of document.querySelectorAll('[data-left]')) {
         el.textContent = left === null ? '' : `${fmt.formatDuration(left)} ${TEXT.LEFT_TODAY}`;
         el.hidden = left === null;
+    }
+
+    // Today per task: the server's finished rows plus the running entry's live time on its own row.
+    const rows = todayRows(state, elapsed);
+    for (const list of document.querySelectorAll('[data-by-task]')) {
+        list.replaceChildren(...rows.map((row) => {
+            const item = document.createElement('li');
+            const label = document.createElement('span');
+            label.className = 'label';
+            label.textContent = row.label;
+            const time = document.createElement('span');
+            time.textContent = formatHm(row.seconds);
+            item.append(label, time);
+            return item;
+        }));
     }
 }
 
@@ -317,14 +355,93 @@ async function onConnect(event) {
     }
 }
 
-function onStart(event) {
+/** Start work: general work, with the early-finish reason when one is owed. */
+async function onStart(event) {
+    event.preventDefault();
+    const payload = { task_id: null };
+    if (!$('early').hidden) {
+        const reason = $('early-reason').value.trim();
+        const problem = earlyReasonError(reason);
+        if (problem) {
+            showError(problem);
+            $('early-reason').focus();
+            return;
+        }
+        payload.early_reason = reason;
+    }
+    const reply = await run('start', payload);
+    if (reply?.data?.error === 'early_reason_required') {
+        // The server owes us the question: ask it, then the person presses Start work again.
+        earlyAsked = reply.data.early_finish ?? reply.data.state?.early_finish ?? null;
+        render();
+        $('early-reason').focus();
+    } else if (reply?.ok) {
+        earlyAsked = null;
+        $('early-reason').value = '';
+    }
+}
+
+/** The task picker switches the main timer's time to the chosen task. */
+async function onSwitch(event) {
     event.preventDefault();
     const taskId = Number($('task').value);
     if (!taskId) {
         $('task').focus();
         return;
     }
-    run('start', { task_id: taskId });
+    const reply = await run('start', { task_id: taskId });
+    if (reply?.ok) {
+        fillTasksFor($('project').value);
+    }
+}
+
+/** Break: ask the reason first; a server that offers no reasons gets a plain pause. */
+function onBreak() {
+    const reasons = breakReasons(view?.state);
+    if (reasons.length === 0) {
+        run('pause');
+        return;
+    }
+    const select = $('break-reason');
+    select.replaceChildren();
+    const placeholder = new Option(TEXT.BREAK_REASON_PLACEHOLDER, '');
+    placeholder.disabled = true;
+    placeholder.selected = true;
+    select.add(placeholder);
+    for (const reason of reasons) {
+        select.add(new Option(reason.label, reason.code));
+    }
+    $('break-note').value = '';
+    $('break-note-field').hidden = true;
+    breakOpen = true;
+    render();
+    select.focus();
+}
+
+function onBreakReasonChange() {
+    const reason = breakReasons(view?.state).find((r) => r.code === $('break-reason').value);
+    $('break-note-field').hidden = reason?.needs_note !== true;
+}
+
+async function onBreakSubmit(event) {
+    event.preventDefault();
+    const result = breakPayload(breakReasons(view?.state), $('break-reason').value, $('break-note').value);
+    if (result.error) {
+        showError(result.error);
+        ($('break-note-field').hidden ? $('break-reason') : $('break-note')).focus();
+        return;
+    }
+    const reply = await run('pause', result.payload);
+    if (reply?.ok) {
+        breakOpen = false;
+        render();
+    }
+}
+
+function onBreakCancel() {
+    breakOpen = false;
+    showError('');
+    render();
 }
 
 async function onProjectChange(event) {
@@ -349,10 +466,18 @@ async function init() {
     });
     $('pair-form').addEventListener('submit', onConnect);
     $('start-form').addEventListener('submit', onStart);
+    $('switch-form').addEventListener('submit', onSwitch);
     $('project').addEventListener('change', onProjectChange);
-    $('pause').addEventListener('click', () => run('pause'));
+    $('pause').addEventListener('click', onBreak);
+    $('break-reason').addEventListener('change', onBreakReasonChange);
+    $('break-form').addEventListener('submit', onBreakSubmit);
+    $('break-cancel').addEventListener('click', onBreakCancel);
+    $('stop-task').addEventListener('click', () => run('start', { task_id: null }));
     $('resume').addEventListener('click', () => run('resume'));
     $('stop').addEventListener('click', () => run('stop'));
+    for (const list of document.querySelectorAll('[data-by-task]')) {
+        list.setAttribute('aria-label', TEXT.TODAY_BY_TASK);
+    }
 
     const syncing = send('sync');
     handle(await send('getState'));

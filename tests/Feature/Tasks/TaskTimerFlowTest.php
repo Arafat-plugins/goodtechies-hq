@@ -502,7 +502,10 @@ it('starts again after a stop the same day — the same task and another task', 
     $other = TimeEntry::query()->open()->sole();
     expect($other->task_id)->toBe($b->id)
         ->and($other->isRunning())->toBeTrue()
-        ->and(TimeEntry::query()->where('employee_id', $user->employee->id)->count())->toBe(3)
+        // A remote person's ⏹ on a card stops the TASK and the main timer carries on as general
+        // work (decision 13-03): task, general, task, general, task. Office people stop outright.
+        ->and(TimeEntry::query()->where('employee_id', $user->employee->id)->count())->toBe($office ? 3 : 5)
+        ->and(TimeEntry::query()->where('employee_id', $user->employee->id)->whereNull('task_id')->count())->toBe($office ? 0 : 2)
         ->and($other->counts_toward_hours)->toBe(! $office);
 })->with('TIMER_restarters');
 

@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Models\Employee;
+use App\Models\EarlyFinishReason;
 use App\Models\TimeEntry;
+use App\Models\TimeEntryBreak;
 use App\Services\ActivityService;
 use App\Support\ActivityState;
+use App\Support\BreakReason;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -144,6 +147,10 @@ trait BuildsActivityDay
                 'count' => count($hiddenPrograms),
                 'seconds' => (int) array_sum(array_column($hiddenPrograms, 'seconds')),
             ],
+            // Decision 13-03: the day's breaks and why, and — when the day finished below target
+            // — the reason the person wrote the next time they started.
+            'breaks' => $this->activityBreaks($employee, $entries->pluck('id')->all()),
+            'early_finish' => $this->activityEarlyFinish($employee, $date),
             // Polish 031: the month around this day, tracked time per date, for the calendar.
             'month' => $this->activityMonth($employee, $date),
             'legend' => [
@@ -152,6 +159,55 @@ trait BuildsActivityDay
                 ['state' => ActivityState::Call->value, 'label' => 'Call'],
                 ['state' => ActivityState::Idle->value, 'label' => 'Idle'],
             ],
+        ];
+    }
+
+    /**
+     * @param  list<int>  $entryIds
+     * @return list<array{started_at: string, ended_at: string|null, seconds: int, reason: string|null, label: string, note: string|null}>
+     */
+    private function activityBreaks(Employee $employee, array $entryIds): array
+    {
+        if ($entryIds === []) {
+            return [];
+        }
+
+        return TimeEntryBreak::query()
+            ->where('employee_id', $employee->getKey())
+            ->whereIn('time_entry_id', $entryIds)
+            ->orderBy('started_at')
+            ->get()
+            ->map(function (TimeEntryBreak $break): array {
+                $reason = $break->reason === null ? null : BreakReason::tryFrom($break->reason);
+
+                return [
+                    'started_at' => $break->started_at->toIso8601String(),
+                    'ended_at' => $break->ended_at?->toIso8601String(),
+                    'seconds' => (int) $break->started_at->diffInSeconds($break->ended_at ?? Carbon::now()),
+                    'reason' => $reason?->value,
+                    'label' => $reason?->label() ?? 'No reason given',
+                    'note' => $break->note,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array{reason: string, worked_seconds: int, target_seconds: int, written_at: string}|null
+     */
+    private function activityEarlyFinish(Employee $employee, Carbon $date): ?array
+    {
+        $row = EarlyFinishReason::query()
+            ->where('employee_id', $employee->getKey())
+            ->whereDate('work_date', $date->toDateString())
+            ->first();
+
+        return $row === null ? null : [
+            'reason' => $row->reason,
+            'worked_seconds' => $row->worked_seconds,
+            'target_seconds' => $row->target_seconds,
+            'written_at' => $row->created_at->toIso8601String(),
         ];
     }
 

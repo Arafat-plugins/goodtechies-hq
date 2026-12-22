@@ -48,10 +48,16 @@ class TaskTimerService
      * @throws TimerStateException
      * @throws AttendanceStateException the clock-in itself was refused
      */
-    public function start(Employee $employee, Task $task, ?string $clientUuid, bool $clockIn): TimeEntry
+    public function start(Employee $employee, Task $task, ?string $clientUuid, bool $clockIn, ?string $earlyReason = null): TimeEntry
     {
         $clientUuid ??= (string) Str::uuid();
         $office = $this->attendance->clocks($employee);
+
+        // A remote person whose day starts from this card: the early-finish reason first
+        // (decision 13-03). With the main timer going, ▶ only switches it to this task.
+        if (! $office && $this->timer->current($employee) === null) {
+            app(WorkDayService::class)->assertMayStart($employee, $earlyReason);
+        }
 
         return DB::transaction(function () use ($employee, $task, $clientUuid, $clockIn, $office): TimeEntry {
             if ($office && ! $this->attendance->isClockedIn($employee)) {
@@ -64,6 +70,20 @@ class TaskTimerService
 
             return $this->timer->switchTo($employee, $task, $clientUuid, countsTowardHours: ! $office);
         });
+    }
+
+    /**
+     * ⏹ on a task card. For an office person it stops the task timer (their day is the clock).
+     * For a remote person it stops the TASK, not the day: the main timer carries on as general
+     * work (decision 13-03) — their day ends only from the timer's own "End day".
+     */
+    public function stopTask(Employee $employee, TimeEntry $entry): TimeEntry
+    {
+        if ($this->attendance->clocks($employee) || ! $entry->countsTowardHours() || $entry->task_id === null) {
+            return $this->timer->stop($entry);
+        }
+
+        return $this->timer->switchTo($employee, null, (string) Str::uuid());
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Shared;
 
 use App\Exceptions\AttendanceStateException;
+use App\Exceptions\EarlyFinishReasonRequired;
 use App\Exceptions\TimerStateException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Time\StartTaskTimerRequest;
@@ -47,7 +48,7 @@ class TaskTimerController extends Controller
         $employee = $this->employee($request);
 
         return $this->settle(
-            fn () => $this->taskTimer->start($employee, $request->task(), $request->clientUuid(), $request->clockIn()),
+            fn () => $this->taskTimer->start($employee, $request->task(), $request->clientUuid(), $request->clockIn(), $request->earlyReason()),
             'Timer started.',
         );
     }
@@ -56,7 +57,14 @@ class TaskTimerController extends Controller
     {
         Gate::authorize('trackTasks', TimeEntry::class);
 
-        return $this->onOpenEntry($request, fn (TimeEntry $entry) => $this->timer->pause($entry), 'Timer paused.');
+        // A break, with why (decision 13-03).
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', \Illuminate\Validation\Rule::in(\App\Support\BreakReason::pickable())],
+            'note' => ['nullable', 'string', 'max:200', 'required_if:reason,other'],
+        ]);
+        $reason = isset($data['reason']) ? \App\Support\BreakReason::from($data['reason']) : null;
+
+        return $this->onOpenEntry($request, fn (TimeEntry $entry) => $this->timer->pause($entry, null, $reason, $data['note'] ?? null), 'Timer paused.');
     }
 
     public function resume(Request $request): RedirectResponse
@@ -70,7 +78,9 @@ class TaskTimerController extends Controller
     {
         Gate::authorize('trackTasks', TimeEntry::class);
 
-        return $this->onOpenEntry($request, fn (TimeEntry $entry) => $this->timer->stop($entry), 'Timer stopped and the time saved.');
+        $employee = $this->employee($request);
+
+        return $this->onOpenEntry($request, fn (TimeEntry $entry) => $this->taskTimer->stopTask($employee, $entry), 'Timer stopped and the time saved.');
     }
 
     /**
@@ -133,6 +143,8 @@ class TaskTimerController extends Controller
     {
         try {
             $write();
+        } catch (EarlyFinishReasonRequired $e) {
+            return back()->withErrors(['early_reason' => $e->getMessage()]);
         } catch (TimerStateException|AttendanceStateException $e) {
             return back()->with('error', $e->getMessage());
         }

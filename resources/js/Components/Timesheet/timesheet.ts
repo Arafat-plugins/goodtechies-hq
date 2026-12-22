@@ -1,4 +1,5 @@
 import { formatDuration } from '@/Components/Timer/timer';
+import { GENERAL_WORK_LABEL } from '@/Components/Timer/mainTimer';
 
 /**
  * The weekly timesheet's client half: the payload's types, the two routes spelled once, and
@@ -121,7 +122,7 @@ export { formatDuration };
  * not in the total has to say why, or it reads as lost time.
  */
 export function cellSentence(row: TimesheetRow, cell: TimesheetCell, day: TimesheetDay): string {
-    const what = row.task?.title ?? 'Task removed';
+    const what = row.task?.title ?? GENERAL_WORK_LABEL;
     const parts = [`${day.long_label} — ${what}`, `${formatDuration(cell.counted_seconds)} tracked`];
 
     if (cell.pending_seconds > 0) {

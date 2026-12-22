@@ -1,6 +1,8 @@
-// Ui.cs — the modern window (WPF, December 2026). The layouts are XAML files embedded in the exe
-// (assets\*.xaml) and loaded at run time with XamlReader, so the build needs only csc.exe: no XAML
-// compiler, no SDK. Colours follow Windows' light/dark app setting and use goodERP's brand orange.
+// Ui.cs — the modern window (WPF, December 2026; second pass after the owner's reference design:
+// a round timer ring, Timer / Tasks / Reports tabs, tasks as coloured pills and a week chart).
+// The layouts are XAML files embedded in the exe (assets\*.xaml) and loaded at run time with
+// XamlReader, so the build needs only csc.exe: no XAML compiler, no SDK. Colours follow Windows'
+// light/dark app setting.
 
 using System;
 using System.Collections.Generic;
@@ -11,10 +13,13 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using Path = System.Windows.Shapes.Path;
 using Microsoft.Win32;
 
 namespace GoodErpTimer
@@ -23,25 +28,35 @@ namespace GoodErpTimer
     {
         public static bool Dark;
 
+        // One colour per project (Look.Colours of them): deep → soft is a task pill's gradient, white
+        // text on it; bright is the same hue in the week bars and the project ring.
+        private static readonly string[] DeepHex = { "#6D28D9", "#4338CA", "#C2410C", "#BE185D", "#0F766E", "#0369A1" };
+        private static readonly string[] SoftHex = { "#9061F9", "#6E72F2", "#DD5A17", "#DB2777", "#0E8C80", "#0284C7" };
+        private static readonly string[] BrightHex = { "#A855F7", "#5B7CFA", "#FB923C", "#F43F5E", "#14B8A6", "#38BDF8" };
+
         public static void Apply(Application app)
         {
             Dark = WindowsUsesDarkApps();
             var r = app.Resources;
-            r["Bg"] = Brush(Dark ? "#0A0D12" : "#F4F6F8");
-            r["Card"] = Brush(Dark ? "#131821" : "#FFFFFF");
-            r["Card2"] = Brush(Dark ? "#1C2330" : "#F1F3F6");
-            r["Line"] = Brush(Dark ? "#273040" : "#E3E7EC");
-            r["Text"] = Brush(Dark ? "#F1F5F9" : "#0F172A");
-            r["Muted"] = Brush(Dark ? "#94A3B8" : "#5B6778");
-            r["Primary"] = Brush("#F04E27");
-            r["PrimarySoft"] = Brush(Dark ? "#3A1E17" : "#FDE7E1");
-            r["Focus"] = Brush(Dark ? "#F8A48E" : "#B8361A");
+            r["Bg"] = Brush(Dark ? "#0D1020" : "#F2F5FE");
+            r["Card"] = Brush(Dark ? "#161A2E" : "#FFFFFF");
+            r["Card2"] = Brush(Dark ? "#1F2442" : "#EEF1FC");
+            r["Line"] = Brush(Dark ? "#2A3052" : "#E2E7F6");
+            r["Text"] = Brush(Dark ? "#EDEFFA" : "#1D2033");
+            r["Muted"] = Brush(Dark ? "#9AA2C6" : "#646C86");
+            r["Primary"] = Brush(Dark ? "#7C90FF" : "#4F6BF5");
+            r["PrimarySoft"] = Brush(Dark ? "#232B55" : "#E7EBFE");
+            r["RingTrack"] = Brush(Dark ? "#262C4C" : "#E6EAFB");
+            r["RingInner"] = Brush(Dark ? "#1A1F38" : "#F6F8FF");
+            r["Focus"] = Brush(Dark ? "#C3CDFF" : "#1E3BC4");
             r["Danger"] = Brush(Dark ? "#F87171" : "#C62828");
             r["Success"] = Brush(Dark ? "#4ADE80" : "#15803D");
             r["SuccessSoft"] = Brush(Dark ? "#12301E" : "#DCFCE7");
             r["Warn"] = Brush(Dark ? "#FBBF24" : "#B45309");
             r["WarnSoft"] = Brush(Dark ? "#33270F" : "#FEF3C7");
             r["Logo"] = Brush("#0A0D12");
+            r["PrimaryGradient"] = Gradient(Dark ? "#6F86FF" : "#4F6BF5", Dark ? "#9B7BFF" : "#7B5CF5", new Point(0, 0.5), new Point(1, 0.5));
+            r["RingGradient"] = Gradient(Dark ? "#7C90FF" : "#5B5BF0", Dark ? "#4FB2FF" : "#3A9CF5", new Point(0, 0), new Point(1, 1));
 
             using (Stream stream = typeof(Theme).Assembly.GetManifestResourceStream("GoodErpTimer.Styles.xaml"))
             {
@@ -49,9 +64,16 @@ namespace GoodErpTimer
             }
         }
 
-        private static SolidColorBrush Brush(string hex)
+        public static SolidColorBrush Brush(string hex)
         {
             var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static LinearGradientBrush Gradient(string from, string to, Point start, Point end)
+        {
+            var brush = new LinearGradientBrush((Color)ColorConverter.ConvertFromString(from), (Color)ColorConverter.ConvertFromString(to), start, end);
             brush.Freeze();
             return brush;
         }
@@ -59,6 +81,17 @@ namespace GoodErpTimer
         public static Brush Get(string key)
         {
             return (Brush)Application.Current.Resources[key];
+        }
+
+        public static Brush Pill(int index)
+        {
+            int i = ((index % Look.Colours) + Look.Colours) % Look.Colours;
+            return Gradient(DeepHex[i], SoftHex[i], new Point(0, 0.5), new Point(1, 0.5));
+        }
+
+        public static Brush Bright(int index)
+        {
+            return Brush(BrightHex[((index % Look.Colours) + Look.Colours) % Look.Colours]);
         }
 
         private static bool WindowsUsesDarkApps()
@@ -126,6 +159,7 @@ namespace GoodErpTimer
         public string User;
         public bool Online = true;
         public string EntryState;      // "running", "paused" or null
+        public long TaskId;
         public string Task;
         public string Project;
         public double Elapsed;
@@ -135,19 +169,31 @@ namespace GoodErpTimer
         public string NowProgram;
         public bool Meeting;
         public bool Autostart;
+        public List<long> Recent = new List<long>();
+        // The main timer (decision 13-03).
+        public string BreakLabel;
+        public string BreakNote;
+        public List<Dictionary<string, object>> BreakReasons = new List<Dictionary<string, object>>();
+        public Dictionary<string, object> EarlyFinish;
+        public List<Dictionary<string, object>> ByTask = new List<Dictionary<string, object>>();
     }
 
-    /// <summary>The main window: Connect, Start, the running timer, Today, Right now, options.</summary>
+    /// <summary>The main window: Connect, and once connected the Timer, Tasks and Reports tabs.</summary>
     internal sealed class MainView
     {
         public const string NoProject = "No project";
+        private const int QuickCount = 4;
+        private const double RingSize = 236;
+        private const double RingStroke = 16;
 
         public Func<string, string, string, Task<string>> Connect;
-        public Func<long, string, Task<string>> Start;
+        /// <summary>Start work (null: general work) or switch the main timer to a task.</summary>
+        public Func<long?, string, Task<string>> Start;
         public Action WantsTasks;
-        public Action Pause;
+        public Action<int> WantsWeek;
+        public Action<string, string> TakeBreak;
         public Action Resume;
-        public Action Stop;
+        public Action EndDay;
         public Action<bool> MeetingChanged;
         public Action<bool> AutostartChanged;
         public Action OpenSite;
@@ -155,11 +201,29 @@ namespace GoodErpTimer
         public Action Quit;
 
         private readonly Window window;
+        private readonly ProjectColours colours = new ProjectColours();
         private bool positioned;
-        private bool switching;
         private bool rendering;
+        private bool starting;
+        private bool paired;
+        private bool autostart;
         private string entryState;
+        private string page = "timer";
+        private int weekOffset;
+        private int tasksVersion;
+        private long runningTaskId;
+        private string runningTask;
+        private string runningProject;
+        private string quickKey;
+        private string listKey;
+        private string ringKey;
+        private List<long> recent = new List<long>();
+        private List<Dictionary<string, object>> breakReasons = new List<Dictionary<string, object>>();
+        private Dictionary<long, double> taskSeconds = new Dictionary<long, double>();
+        private double todayDone;
+        private Window asking;
         private List<Dictionary<string, object>> tasks = new List<Dictionary<string, object>>();
+        private Dictionary<string, object> week;
 
         private T El<T>(string name) where T : class
         {
@@ -204,28 +268,21 @@ namespace GoodErpTimer
                 }
             };
 
-            El<ComboBox>("ProjectBox").SelectionChanged += delegate { FillTasks(); };
+            El<RadioButton>("TabTimer").Checked += delegate { SetPage("timer"); };
+            El<RadioButton>("TabTasks").Checked += delegate { SetPage("tasks"); };
+            El<RadioButton>("TabWeek").Checked += delegate { SetPage("week"); };
+            El<Button>("AllTasksButton").Click += delegate { El<RadioButton>("TabTasks").IsChecked = true; };
+            El<TextBox>("SearchBox").TextChanged += delegate { FillTaskList(); };
 
-            El<Button>("StartButton").Click += async delegate
+            El<Button>("PrevWeek").Click += delegate
             {
-                var error = El<TextBlock>("StartError");
-                var item = El<ComboBox>("TaskBox").SelectedItem as ComboBoxItem;
-                if (item == null)
-                {
-                    ShowError(error, "Choose a task.");
-                    return;
-                }
-                var button = El<Button>("StartButton");
-                button.IsEnabled = false;
-                string problem = Start == null ? "Not ready." : await Start((long)item.Tag, El<ComboBox>("ProjectBox").SelectedItem as string);
-                button.IsEnabled = true;
-                if (problem != null)
-                {
-                    ShowError(error, problem);
-                    return;
-                }
-                error.Visibility = Visibility.Collapsed;
-                switching = false;
+                weekOffset = Math.Max(-52, weekOffset - 1);
+                AskWeek();
+            };
+            El<Button>("NextWeek").Click += delegate
+            {
+                weekOffset = Math.Min(0, weekOffset + 1);
+                AskWeek();
             };
 
             El<Button>("PauseButton").Click += delegate
@@ -234,42 +291,24 @@ namespace GoodErpTimer
                 {
                     if (Resume != null) Resume();
                 }
-                else if (Pause != null)
+                else
                 {
-                    Pause();
+                    AskBreak();
                 }
             };
-            El<Button>("StopButton").Click += delegate { if (Stop != null) Stop(); };
-            El<Button>("SwitchButton").Click += delegate
+            El<Button>("StopButton").Click += delegate
             {
-                switching = true;
-                if (WantsTasks != null) WantsTasks();
-                El<Border>("StartCard").Visibility = Visibility.Visible;
-                El<Button>("CancelSwitchButton").Visibility = Visibility.Visible;
-                El<TextBlock>("StartTitle").Text = "Switch to another task";
+                var answer = MessageBox.Show(window, "End your working day now? Today's time so far is " + Hm(todayDone) + ".",
+                    "goodERP Timer", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+                if (answer == MessageBoxResult.OK && EndDay != null) EndDay();
             };
-            El<Button>("CancelSwitchButton").Click += delegate
-            {
-                switching = false;
-                El<Border>("StartCard").Visibility = Visibility.Collapsed;
-            };
+            El<Button>("StartWorkButton").Click += delegate { AskStartWork(); };
 
             El<CheckBox>("MeetingSwitch").Click += delegate
             {
                 if (!rendering && MeetingChanged != null) MeetingChanged(El<CheckBox>("MeetingSwitch").IsChecked == true);
             };
-            El<CheckBox>("AutostartSwitch").Click += delegate
-            {
-                if (!rendering && AutostartChanged != null) AutostartChanged(El<CheckBox>("AutostartSwitch").IsChecked == true);
-            };
-            El<Button>("OpenSiteButton").Click += delegate { if (OpenSite != null) OpenSite(); };
-            El<Button>("DisconnectButton").Click += delegate
-            {
-                var answer = MessageBox.Show(window, "Disconnect this computer from goodERP? You can connect it again with a new code.",
-                    "goodERP Timer", MessageBoxButton.OKCancel, MessageBoxImage.Question);
-                if (answer == MessageBoxResult.OK && Disconnect != null) Disconnect();
-            };
-            El<Button>("QuitButton").Click += delegate { if (Quit != null) Quit(); };
+            El<Button>("MoreButton").Click += delegate { OpenMenu(); };
 
             window.SizeChanged += delegate { Position(); };
         }
@@ -279,6 +318,8 @@ namespace GoodErpTimer
             block.Text = text;
             block.Visibility = Visibility.Visible;
         }
+
+        // ================================================================== window
 
         public bool IsVisible
         {
@@ -308,17 +349,93 @@ namespace GoodErpTimer
             }
         }
 
-        /// <summary>Next to the clock, like Windows' own tray windows — once; after that where it was left.</summary>
+        /// <summary>
+        /// Next to the clock, like Windows' own tray windows, the first time; after that where it was
+        /// left — but never hanging off the bottom of the screen when a tab makes it taller.
+        /// </summary>
         private void Position()
         {
-            if (positioned || window.ActualHeight <= 0)
+            if (window.ActualHeight <= 0)
             {
                 return;
             }
             Rect area = SystemParameters.WorkArea;
-            window.Left = area.Right - window.ActualWidth - 12;
-            window.Top = Math.Max(area.Top + 12, area.Bottom - window.ActualHeight - 12);
-            positioned = true;
+            if (!positioned)
+            {
+                window.Left = area.Right - window.ActualWidth - 12;
+                window.Top = Math.Max(area.Top + 12, area.Bottom - window.ActualHeight - 12);
+                positioned = true;
+                return;
+            }
+            if (window.Top + window.ActualHeight > area.Bottom - 8)
+            {
+                window.Top = Math.Max(area.Top + 8, area.Bottom - window.ActualHeight - 8);
+            }
+        }
+
+        private void OpenMenu()
+        {
+            var menu = new ContextMenu
+            {
+                PlacementTarget = El<Button>("MoreButton"),
+                Placement = PlacementMode.Bottom,
+            };
+            menu.Items.Add(MenuItem("Open goodERP", delegate { if (OpenSite != null) OpenSite(); }));
+            if (paired)
+            {
+                var item = MenuItem("Start with Windows", delegate { if (AutostartChanged != null) AutostartChanged(!autostart); });
+                item.IsCheckable = true;
+                item.IsChecked = autostart;
+                menu.Items.Add(item);
+            }
+            menu.Items.Add(new Separator());
+            if (paired)
+            {
+                menu.Items.Add(MenuItem("Disconnect this computer", delegate
+                {
+                    var answer = MessageBox.Show(window, "Disconnect this computer from goodERP? You can connect it again with a new code.",
+                        "goodERP Timer", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+                    if (answer == MessageBoxResult.OK && Disconnect != null) Disconnect();
+                }));
+            }
+            menu.Items.Add(MenuItem("Quit goodERP Timer", delegate { if (Quit != null) Quit(); }));
+            menu.IsOpen = true;
+        }
+
+        private static MenuItem MenuItem(string header, RoutedEventHandler click)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += click;
+            return item;
+        }
+
+        // ================================================================== tabs
+
+        private void SetPage(string name)
+        {
+            page = name;
+            El<StackPanel>("TimerPage").Visibility = paired && name == "timer" ? Visibility.Visible : Visibility.Collapsed;
+            El<StackPanel>("TasksPage").Visibility = paired && name == "tasks" ? Visibility.Visible : Visibility.Collapsed;
+            El<StackPanel>("WeekPage").Visibility = paired && name == "week" ? Visibility.Visible : Visibility.Collapsed;
+            El<TextBlock>("PageTitle").Text = !paired ? "Connect" : name == "tasks" ? "Tasks" : name == "week" ? "Reports" : "Timer";
+            El<ScrollViewer>("Scroller").ScrollToTop();
+
+            if (name == "week")
+            {
+                AskWeek();
+            }
+            else if (name == "tasks" && WantsTasks != null)
+            {
+                WantsTasks();
+            }
+        }
+
+        private void ShowTimerTab()
+        {
+            if (page != "timer")
+            {
+                El<RadioButton>("TabTimer").IsChecked = true;
+            }
         }
 
         public void SetConnectDefaults(string server, string device)
@@ -327,107 +444,349 @@ namespace GoodErpTimer
             El<TextBox>("DeviceBox").Text = device;
         }
 
+        // ================================================================== tasks
+
         public void SetTasks(List<Dictionary<string, object>> list, string lastProject)
         {
             tasks = list ?? new List<Dictionary<string, object>>();
-            var projects = tasks.Select(t => Json.Str(t, "project") ?? NoProject).Distinct()
-                .OrderBy(p => p == NoProject ? "~" : p, StringComparer.CurrentCultureIgnoreCase).ToList();
-            var box = El<ComboBox>("ProjectBox");
-            string current = box.SelectedItem as string;
-            box.Items.Clear();
-            foreach (string p in projects)
+            tasksVersion++;
+            colours.Reset(tasks.Select(t => Json.Str(t, "project") ?? ""));
+
+            var error = El<TextBlock>("StartError");
+            if (tasks.Count == 0)
             {
-                box.Items.Add(p);
+                ShowError(error, "There are no open tasks to time.");
             }
-            string wanted = current ?? lastProject;
-            int index = wanted == null ? -1 : projects.IndexOf(wanted);
-            box.SelectedIndex = projects.Count == 0 ? -1 : Math.Max(0, index);
-            if (projects.Count == 0)
+            else if (error.Text == "There are no open tasks to time.")
             {
-                ShowError(El<TextBlock>("StartError"), "There are no open tasks to time.");
+                error.Visibility = Visibility.Collapsed;
             }
-            FillTasks();
+            quickKey = null;
+            listKey = null;
+            FillQuickTasks();
+            FillTaskList();
+            if (week != null)
+            {
+                DrawWeek();
+            }
         }
 
-        private void FillTasks()
+        /// <summary>The Timer tab's few tasks: the one running, the ones used last, then the rest.</summary>
+        private void FillQuickTasks()
         {
-            string project = El<ComboBox>("ProjectBox").SelectedItem as string;
-            var box = El<ComboBox>("TaskBox");
-            box.Items.Clear();
-            foreach (var t in tasks.Where(t => (Json.Str(t, "project") ?? NoProject) == project)
-                .OrderBy(t => Json.Str(t, "title"), StringComparer.CurrentCultureIgnoreCase))
+            string key = tasksVersion + "|" + runningTaskId + "|" + entryState + "|" + string.Join(",", recent)
+                + "|" + string.Join(",", taskSeconds.Select(p => p.Key + ":" + (long)(p.Value / 60)));
+            if (key == quickKey)
             {
-                box.Items.Add(new ComboBoxItem { Content = Json.Str(t, "title") ?? "Untitled task", Tag = (long)Json.Num(t, "id", 0) });
+                return;
             }
-            if (box.Items.Count > 0)
+            quickKey = key;
+
+            var byId = new Dictionary<long, Dictionary<string, object>>();
+            foreach (var t in tasks)
             {
-                box.SelectedIndex = 0;
+                byId[(long)Json.Num(t, "id", 0)] = t;
+            }
+
+            var panel = El<StackPanel>("QuickTasks");
+            panel.Children.Clear();
+            var shown = new HashSet<long>();
+
+            if (runningTaskId > 0)
+            {
+                Dictionary<string, object> t;
+                string title = byId.TryGetValue(runningTaskId, out t) ? Json.Str(t, "title") : runningTask;
+                string project = byId.TryGetValue(runningTaskId, out t) ? Json.Str(t, "project") : runningProject;
+                panel.Children.Add(Pill(runningTaskId, title, project, true, false));
+                shown.Add(runningTaskId);
+            }
+            foreach (long id in recent.Concat(tasks.Select(t => (long)Json.Num(t, "id", 0))))
+            {
+                if (shown.Count >= QuickCount)
+                {
+                    break;
+                }
+                Dictionary<string, object> t;
+                if (shown.Contains(id) || !byId.TryGetValue(id, out t))
+                {
+                    continue;
+                }
+                panel.Children.Add(Pill(id, Json.Str(t, "title"), Json.Str(t, "project"), false, false));
+                shown.Add(id);
+            }
+            El<Button>("AllTasksButton").Visibility = tasks.Count > shown.Count ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>The Tasks tab: every open task, by project, filtered by the search box.</summary>
+        private void FillTaskList()
+        {
+            string search = (El<TextBox>("SearchBox").Text ?? "").Trim();
+            string key = tasksVersion + "|" + runningTaskId + "|" + entryState + "|" + search
+                + "|" + string.Join(",", taskSeconds.Select(p => p.Key + ":" + (long)(p.Value / 60)));
+            if (key == listKey)
+            {
+                return;
+            }
+            listKey = key;
+
+            var panel = El<StackPanel>("TaskList");
+            panel.Children.Clear();
+            var match = tasks.Where(t => search.Length == 0
+                || (Json.Str(t, "title") ?? "").IndexOf(search, StringComparison.CurrentCultureIgnoreCase) >= 0
+                || (Json.Str(t, "project") ?? "").IndexOf(search, StringComparison.CurrentCultureIgnoreCase) >= 0).ToList();
+
+            foreach (var group in match.GroupBy(t => Json.Str(t, "project") ?? "")
+                .OrderBy(g => g.Key.Length == 0 ? "~" : g.Key, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var header = new Grid { Margin = new Thickness(4, panel.Children.Count == 0 ? 0 : 8, 4, 10) };
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                header.Children.Add(new Border
+                {
+                    Width = 10, Height = 10, CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 8, 0),
+                    VerticalAlignment = VerticalAlignment.Center, Background = Theme.Bright(colours.Index(group.Key)),
+                });
+                var name = Text(group.Key.Length == 0 ? NoProject : group.Key, 14, FontWeights.Bold, "Text");
+                name.TextTrimming = TextTrimming.CharacterEllipsis;
+                name.Margin = new Thickness(0, 0, 10, 0);
+                Grid.SetColumn(name, 1);
+                header.Children.Add(name);
+                var count = Text(group.Count() == 1 ? "1 task" : group.Count() + " tasks", 12, FontWeights.Normal, "Muted");
+                Grid.SetColumn(count, 2);
+                header.Children.Add(count);
+                panel.Children.Add(header);
+
+                foreach (var t in group.OrderBy(t => Json.Str(t, "title"), StringComparer.CurrentCultureIgnoreCase))
+                {
+                    long id = (long)Json.Num(t, "id", 0);
+                    panel.Children.Add(Pill(id, Json.Str(t, "title"), group.Key, id == runningTaskId, true));
+                }
+            }
+            El<TextBlock>("TaskListEmpty").Visibility = match.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>A task as a coloured pill: project initials, the title, and Start (or "Now").</summary>
+        private Button Pill(long id, string title, string project, bool isRunning, bool compact)
+        {
+            string name = string.IsNullOrEmpty(project) ? null : project;
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var badge = new Border
+            {
+                Width = 36, Height = 36, CornerRadius = new CornerRadius(18),
+                Background = Theme.Brush("#33FFFFFF"),
+                Child = new TextBlock
+                {
+                    Text = Look.Initials(name), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 12.5,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            grid.Children.Add(badge);
+
+            var words = new StackPanel { Margin = new Thickness(12, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            words.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrEmpty(title) ? "Untitled task" : title, Foreground = Brushes.White,
+                FontWeight = FontWeights.SemiBold, FontSize = 13.5, TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            double spent;
+            string today = taskSeconds.TryGetValue(id, out spent) && spent >= 60 ? Hm(spent) + " today" : null;
+            if (!compact || today != null)
+            {
+                words.Children.Add(new TextBlock
+                {
+                    Text = compact ? today : (name ?? NoProject) + (today == null ? "" : "  ·  " + today),
+                    Foreground = Brushes.White, Opacity = 0.82, FontSize = 11.5,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                });
+            }
+            Grid.SetColumn(words, 1);
+            grid.Children.Add(words);
+
+            FrameworkElement end;
+            if (isRunning)
+            {
+                // The task the main timer is on: pressing it stops the TASK and goes back to
+                // general work — the day goes on (decision 13-03).
+                bool onBreak = entryState == "paused";
+                var now = new StackPanel { Orientation = Orientation.Horizontal };
+                now.Children.Add(new TextBlock
+                {
+                    Text = onBreak ? "\uEC32" : "\uE71A", FontFamily = (FontFamily)Application.Current.Resources["Icons"], FontSize = 10,
+                    Foreground = Brushes.White, Margin = new Thickness(0, 1, 6, 0), VerticalAlignment = VerticalAlignment.Center,
+                });
+                now.Children.Add(new TextBlock { Text = onBreak ? "On break" : "Stop task", Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 12 });
+                end = new Border { CornerRadius = new CornerRadius(14), Background = Theme.Brush("#33FFFFFF"), Padding = new Thickness(10, 5, 11, 5), Child = now, VerticalAlignment = VerticalAlignment.Center };
+            }
+            else
+            {
+                end = new Border
+                {
+                    Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = Theme.Brush("#33FFFFFF"),
+                    Child = new TextBlock
+                    {
+                        Text = "\uE768", FontFamily = (FontFamily)Application.Current.Resources["Icons"], FontSize = 12,
+                        Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(2, 0, 0, 0),
+                    },
+                };
+            }
+            Grid.SetColumn(end, 2);
+            grid.Children.Add(end);
+
+            var button = new Button
+            {
+                Style = (Style)Application.Current.Resources["TaskPill"],
+                Background = Theme.Pill(colours.Index(name ?? "")),
+                Content = grid,
+                ToolTip = isRunning
+                    ? "Stop this task and go back to general work. Your day keeps going."
+                    : entryState == null ? "Start work on this task" : "Switch your time to this task",
+            };
+            AutomationPropertiesName(button, (isRunning ? "Stop task: " : "Start: ") + (title ?? "task"));
+            if (!isRunning)
+            {
+                button.Click += async delegate { await StartTask(id, name); };
+            }
+            else if (entryState == "running")
+            {
+                button.Click += async delegate { await StartTask(null, null); };
+            }
+            else
+            {
+                button.Click += delegate { ShowTimerTab(); };
+            }
+            return button;
+        }
+
+        private static void AutomationPropertiesName(DependencyObject element, string name)
+        {
+            System.Windows.Automation.AutomationProperties.SetName(element, name);
+        }
+
+        private async Task StartTask(long? id, string project)
+        {
+            if (starting || Start == null)
+            {
+                return;
+            }
+            starting = true;
+            var error = El<TextBlock>("StartError");
+            try
+            {
+                string problem = await Start(id, project);
+                if (problem != null)
+                {
+                    ShowTimerTab();
+                    ShowError(error, problem);
+                    return;
+                }
+                error.Visibility = Visibility.Collapsed;
+                ShowTimerTab();
+            }
+            finally
+            {
+                starting = false;
             }
         }
+
+        // ================================================================== render
 
         public void Render(ViewModel m)
         {
             rendering = true;
             try
             {
+                bool wasPaired = paired;
+                paired = m.Paired;
+                autostart = m.Autostart;
                 entryState = m.EntryState;
+                runningTaskId = m.EntryState == null ? 0 : m.TaskId;
+                runningTask = m.Task;
+                runningProject = m.Project;
+                recent = m.Recent ?? new List<long>();
+                breakReasons = m.BreakReasons ?? new List<Dictionary<string, object>>();
                 bool running = m.EntryState == "running";
                 bool paused = m.EntryState == "paused";
                 bool on = running || paused;
-                if (!on)
-                {
-                    switching = false;
-                }
 
-                El<TextBlock>("UserLine").Text = m.Paired ? (m.User ?? "Connected") : "Not connected";
+                El<TextBlock>("UserLine").Text = m.Paired ? (m.User ?? "Connected") : "goodERP Timer";
                 SetPill(m);
-
                 El<Border>("ConnectCard").Visibility = m.Paired ? Visibility.Collapsed : Visibility.Visible;
-                El<Border>("TimerCard").Visibility = m.Paired && on ? Visibility.Visible : Visibility.Collapsed;
-                El<Border>("StartCard").Visibility = m.Paired && (!on || switching) ? Visibility.Visible : Visibility.Collapsed;
-                El<Button>("CancelSwitchButton").Visibility = switching && on ? Visibility.Visible : Visibility.Collapsed;
-                if (!switching)
+                El<UniformGrid>("Tabs").Visibility = m.Paired ? Visibility.Visible : Visibility.Collapsed;
+                if (wasPaired != paired)
                 {
-                    El<TextBlock>("StartTitle").Text = "Start a timer";
+                    SetPage(paired ? page : "timer");
                 }
-                El<Border>("TodayCard").Visibility = m.Paired ? Visibility.Visible : Visibility.Collapsed;
-                El<Border>("NowCard").Visibility = m.Paired && running ? Visibility.Visible : Visibility.Collapsed;
-                El<Border>("OptionsCard").Visibility = m.Paired ? Visibility.Visible : Visibility.Collapsed;
-                El<Button>("DisconnectButton").Visibility = m.Paired ? Visibility.Visible : Visibility.Collapsed;
-
-                if (on)
+                if (!paired)
                 {
-                    El<TextBlock>("ClockText").Text = Times.Duration(m.Elapsed);
-                    El<TextBlock>("TaskText").Text = m.Task ?? "Task";
-                    El<TextBlock>("ProjectText").Text = m.Project ?? "No project";
-                    El<TextBlock>("StateText").Text = running ? "Running" : "Paused";
-                    El<TextBlock>("StateText").Foreground = Theme.Get(running ? "Success" : "Warn");
-                    El<Border>("StatePill").Background = Theme.Get(running ? "SuccessSoft" : "WarnSoft");
-                    El<Button>("PauseButton").Content = paused ? "Resume" : "Pause";
+                    return;
                 }
 
+                // ---- the ring: today against the daily target
                 double done = m.TodayCounted + (on ? m.Elapsed : 0);
-                El<TextBlock>("TodayText").Text = Hm(done) + (m.TodayTarget > 0 ? " of " + Hm(m.TodayTarget) : "");
-                El<ProgressBar>("TodayBar").Value = m.TodayTarget > 0 ? Math.Min(1, done / m.TodayTarget) : 0;
-                El<TextBlock>("LeftText").Text = m.TodayTarget <= 0 ? "" : done >= m.TodayTarget
-                    ? "Today's hours are done."
-                    : Hm(m.TodayTarget - done) + " left today";
+                todayDone = done;
+                var seconds = new Dictionary<long, double>();
+                foreach (var row in m.ByTask ?? new List<Dictionary<string, object>>())
+                {
+                    long tid = (long)Json.Num(row, "task_id", 0);
+                    if (tid > 0)
+                    {
+                        seconds[tid] = Json.Num(row, "seconds", 0);
+                    }
+                }
+                if (on && runningTaskId > 0)
+                {
+                    double before;
+                    seconds.TryGetValue(runningTaskId, out before);
+                    seconds[runningTaskId] = before + m.Elapsed;
+                }
+                taskSeconds = seconds;
+                El<TextBlock>("ClockText").Text = Times.Duration(done);
+                El<TextBlock>("PercentText").Text = m.TodayTarget > 0 ? Look.Percent(done, m.TodayTarget) + "%" : "today";
+                El<TextBlock>("TargetText").Text = m.TodayTarget > 0
+                    ? (done >= m.TodayTarget ? "Target " + Hm(m.TodayTarget) + " reached" : Hm(m.TodayTarget - done) + " left of " + Hm(m.TodayTarget))
+                    : "";
+                DrawRing(m.TodayTarget > 0 ? done / m.TodayTarget : 0, paused);
 
+                var session = El<TextBlock>("SessionText");
+                var icon = El<TextBlock>("SessionIcon");
+                session.Text = paused ? "On a break" + (m.BreakLabel == null ? "" : ": " + m.BreakLabel)
+                    : running ? (runningTaskId > 0 ? "On this task " + Times.Duration(m.Elapsed) : "General work")
+                    : "Not working";
+                icon.Text = paused ? "\uEC32" : "\uE916";
+                icon.Foreground = Theme.Get(running ? "Primary" : paused ? "Warn" : "Muted");
+                session.Foreground = Theme.Get(running ? "Primary" : paused ? "Warn" : "Muted");
+
+                El<Grid>("ControlsRow").Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                El<Button>("StartWorkButton").Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+                El<TextBlock>("PauseLabel").Text = paused ? "Back to work" : "Break";
+                El<TextBlock>("PauseIcon").Text = paused ? "\uE768" : "\uEC32";
+
+                El<Border>("NowChip").Visibility = running ? Visibility.Visible : Visibility.Collapsed;
                 if (running)
                 {
                     string state = m.NowState ?? "active";
                     string where = string.IsNullOrEmpty(m.NowProgram) ? "" : " in " + m.NowProgram;
-                    string text = state == "call" ? "On a call" + where
+                    El<TextBlock>("NowText").Text = state == "call" ? "On a call" + where
                         : state == "media" ? "Video or audio playing" + where
                         : state == "idle" ? "No keyboard or mouse use"
                         : "Active" + where;
-                    El<TextBlock>("NowText").Text = text;
-                    El<System.Windows.Shapes.Ellipse>("NowDot").Fill = Theme.Get(state == "idle" ? "Warn" : state == "call" ? "Primary" : "Success");
+                    El<Ellipse>("NowDot").Fill = Theme.Get(state == "idle" ? "Warn" : state == "call" ? "Primary" : "Success");
                 }
 
+                El<Border>("MeetingCard").Visibility = running ? Visibility.Visible : Visibility.Collapsed;
                 El<CheckBox>("MeetingSwitch").IsChecked = m.Meeting;
-                El<CheckBox>("MeetingSwitch").Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-                El<CheckBox>("AutostartSwitch").IsChecked = m.Autostart;
+
+                FillQuickTasks();
+                if (page == "tasks")
+                {
+                    FillTaskList();
+                }
             }
             finally
             {
@@ -465,7 +824,421 @@ namespace GoodErpTimer
                 colour = "Muted";
             }
             El<TextBlock>("StatusText").Text = text;
-            El<System.Windows.Shapes.Ellipse>("StatusDot").Fill = Theme.Get(colour);
+            El<Ellipse>("StatusDot").Fill = Theme.Get(colour);
+        }
+
+        /// <summary>The ring: a pale track, and an arc for the share of today's target done (clockwise from the top).</summary>
+        private void DrawRing(double fraction, bool paused)
+        {
+            fraction = Math.Max(0, Math.Min(1, fraction));
+            string key = Math.Round(fraction, 3).ToString(CultureInfo.InvariantCulture) + (paused ? "p" : "");
+            if (key == ringKey)
+            {
+                return;
+            }
+            ringKey = key;
+
+            var canvas = El<Canvas>("RingCanvas");
+            canvas.Children.Clear();
+            double r = (RingSize - RingStroke) / 2;
+            double c = RingSize / 2;
+
+            var inner = new Ellipse { Width = RingSize - 46, Height = RingSize - 46, Fill = Theme.Get("RingInner"), Stroke = Theme.Get("Line"), StrokeThickness = 1 };
+            Canvas.SetLeft(inner, 23);
+            Canvas.SetTop(inner, 23);
+            canvas.Children.Add(inner);
+
+            var track = new Ellipse { Width = r * 2, Height = r * 2, Stroke = Theme.Get("RingTrack"), StrokeThickness = RingStroke };
+            Canvas.SetLeft(track, c - r);
+            Canvas.SetTop(track, c - r);
+            canvas.Children.Add(track);
+
+            Brush stroke = Theme.Get("RingGradient");
+            if (fraction >= 0.9999)
+            {
+                var full = new Ellipse { Width = r * 2, Height = r * 2, Stroke = stroke, StrokeThickness = RingStroke, Opacity = paused ? 0.55 : 1 };
+                Canvas.SetLeft(full, c - r);
+                Canvas.SetTop(full, c - r);
+                canvas.Children.Add(full);
+            }
+            else if (fraction > 0.003)
+            {
+                var arc = Arc(c, c, r, -90, 360 * fraction);
+                arc.Stroke = stroke;
+                arc.StrokeThickness = RingStroke;
+                arc.StrokeStartLineCap = PenLineCap.Round;
+                arc.StrokeEndLineCap = PenLineCap.Round;
+                arc.Opacity = paused ? 0.55 : 1;
+                canvas.Children.Add(arc);
+            }
+        }
+
+        private static Point Polar(double cx, double cy, double r, double degrees)
+        {
+            double rad = degrees * Math.PI / 180;
+            return new Point(cx + r * Math.Cos(rad), cy + r * Math.Sin(rad));
+        }
+
+        /// <summary>An arc from `startDegrees`, clockwise for `sweep` degrees (0° is 3 o'clock, -90° is the top).</summary>
+        private static Path Arc(double cx, double cy, double r, double startDegrees, double sweep)
+        {
+            var figure = new PathFigure { StartPoint = Polar(cx, cy, r, startDegrees), IsClosed = false };
+            figure.Segments.Add(new ArcSegment(Polar(cx, cy, r, startDegrees + sweep), new Size(r, r), 0, sweep > 180, SweepDirection.Clockwise, true));
+            var geometry = new PathGeometry();
+            geometry.Figures.Add(figure);
+            return new Path { Data = geometry };
+        }
+
+        // ================================================================== reports
+
+        private void AskWeek()
+        {
+            El<Button>("NextWeek").IsEnabled = weekOffset < 0;
+            if (WantsWeek != null)
+            {
+                WantsWeek(weekOffset);
+            }
+        }
+
+        public void SetWeek(Dictionary<string, object> data)
+        {
+            if (data == null || (int)Json.Num(data, "offset", 0) != weekOffset)
+            {
+                return;
+            }
+            week = data;
+            El<TextBlock>("WeekNote").Text = "Finished, approved hours. The session running now is added when you stop it.";
+            DrawWeek();
+        }
+
+        public void WeekFailed(string message)
+        {
+            El<TextBlock>("WeekNote").Text = message;
+        }
+
+        private void DrawWeek()
+        {
+            DateTime start;
+            DateTime end;
+            if (!DateTime.TryParseExact(Json.Str(week, "start"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out start)
+                || !DateTime.TryParseExact(Json.Str(week, "end"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out end))
+            {
+                return;
+            }
+            El<TextBlock>("WeekLabel").Text = Look.WeekLabel(start, end);
+            El<Button>("NextWeek").IsEnabled = weekOffset < 0;
+
+            double total = Json.Num(week, "total_seconds", 0);
+            var projects = Json.List(week, "projects");
+            // In the chart a colour is the project's rank this week, so no two share one (up to six).
+            var rank = new Dictionary<string, int>(StringComparer.CurrentCultureIgnoreCase);
+            foreach (var p in projects)
+            {
+                string key = Json.Str(p, "name") ?? "";
+                if (!rank.ContainsKey(key))
+                {
+                    rank[key] = rank.Count;
+                }
+            }
+            Func<string, int> shade = delegate(string name)
+            {
+                int index;
+                return rank.TryGetValue(name ?? "", out index) ? index : rank.Count;
+            };
+            var days = Json.List(week, "days");
+            El<TextBlock>("WeekTotal").Text = Hm(total);
+
+            if (projects.Count > 0)
+            {
+                string top = Json.Str(projects[0], "name");
+                El<StackPanel>("TopProjectBox").Visibility = Visibility.Visible;
+                El<Border>("TopDot").Background = Theme.Bright(shade(top));
+                El<TextBlock>("TopName").Text = top ?? NoProject;
+                El<TextBlock>("TopHours").Text = Hm(Json.Num(projects[0], "seconds", 0));
+            }
+            else
+            {
+                El<StackPanel>("TopProjectBox").Visibility = Visibility.Collapsed;
+            }
+
+            // ---- the bars, Monday to Sunday
+            double longest = days.Count == 0 ? 0 : days.Max(d => Json.Num(d, "seconds", 0));
+            int[] axis = Look.Axis(longest);
+            int ticks = axis[0] / axis[1];
+            double axisSeconds = axis[0] * 3600.0;
+
+            var lines = El<UniformGrid>("GridLines");
+            lines.Children.Clear();
+            lines.Columns = ticks;
+            for (int i = 0; i < ticks; i++)
+            {
+                lines.Children.Add(new Border { BorderBrush = Theme.Get("Line"), BorderThickness = new Thickness(1, 0, i == ticks - 1 ? 1 : 0, 0) });
+            }
+
+            var axisRow = El<Grid>("AxisRow");
+            axisRow.Children.Clear();
+            axisRow.ColumnDefinitions.Clear();
+            for (int i = 0; i < ticks; i++)
+            {
+                axisRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var label = Text((i * axis[1]) + "h", 11, FontWeights.Normal, "Muted");
+                label.Margin = new Thickness(-6, 0, 0, 0);
+                Grid.SetColumn(label, i);
+                axisRow.Children.Add(label);
+            }
+            var last = Text(axis[0] + "h", 11, FontWeights.Normal, "Muted");
+            last.HorizontalAlignment = HorizontalAlignment.Right;
+            last.Margin = new Thickness(0, 0, -6, 0);
+            Grid.SetColumn(last, ticks - 1);
+            axisRow.Children.Add(last);
+
+            var bars = El<StackPanel>("Bars");
+            bars.Children.Clear();
+            string today = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            for (int i = 0; i < days.Count; i++)
+            {
+                var day = days[i];
+                double seconds = Json.Num(day, "seconds", 0);
+                bool isToday = Json.Str(day, "date") == today;
+                var row = new Grid { Height = 24, Margin = new Thickness(0, 6, 0, i == days.Count - 1 ? 6 : 6) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var letter = Text("MTWTFSS".Substring(i % 7, 1), 12, isToday ? FontWeights.Bold : FontWeights.Normal, isToday ? "Primary" : "Muted");
+                letter.VerticalAlignment = VerticalAlignment.Center;
+                row.Children.Add(letter);
+
+                if (seconds > 0)
+                {
+                    var area = new Grid();
+                    area.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(seconds, GridUnitType.Star) });
+                    if (axisSeconds > seconds)
+                    {
+                        area.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(axisSeconds - seconds, GridUnitType.Star) });
+                    }
+                    var fill = new Grid();
+                    var tip = new List<string>();
+                    foreach (var p in Json.List(day, "projects"))
+                    {
+                        double s = Json.Num(p, "seconds", 0);
+                        string name = Json.Str(p, "name");
+                        fill.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1, s), GridUnitType.Star) });
+                        var segment = new Rectangle { Fill = Theme.Bright(shade(name)) };
+                        Grid.SetColumn(segment, fill.ColumnDefinitions.Count - 1);
+                        fill.Children.Add(segment);
+                        tip.Add((name ?? NoProject) + "  " + Hm(s));
+                    }
+                    fill.SizeChanged += delegate(object s, SizeChangedEventArgs e)
+                    {
+                        double radius = Math.Min(e.NewSize.Height / 2, e.NewSize.Width / 2);
+                        ((Grid)s).Clip = new RectangleGeometry(new Rect(0, 0, e.NewSize.Width, e.NewSize.Height), radius, radius);
+                    };
+                    fill.ToolTip = start.AddDays(i).ToString("dddd d MMM", CultureInfo.InvariantCulture) + " — " + Hm(seconds) + "\n" + string.Join("\n", tip);
+                    area.Children.Add(fill);
+                    Grid.SetColumn(area, 1);
+                    row.Children.Add(area);
+                }
+                bars.Children.Add(row);
+            }
+
+            // ---- the half ring, by project
+            var donut = El<Canvas>("Donut");
+            donut.Children.Clear();
+            const double cx = 125, cy = 125, radius2 = 100, thick = 30;
+            var bed = Arc(cx, cy, radius2, 180, 180);
+            bed.Stroke = Theme.Get("Card2");
+            bed.StrokeThickness = thick;
+            donut.Children.Add(bed);
+            double angle = 180;
+            double gap = projects.Count > 1 ? 1.2 : 0;
+            foreach (var p in projects)
+            {
+                double share = total <= 0 ? 0 : Json.Num(p, "seconds", 0) / total;
+                double sweep = 180 * share;
+                if (sweep - gap > 0.3)
+                {
+                    var piece = Arc(cx, cy, radius2, angle, sweep - gap);
+                    piece.Stroke = Theme.Bright(shade(Json.Str(p, "name")));
+                    piece.StrokeThickness = thick;
+                    donut.Children.Add(piece);
+                }
+                angle += sweep;
+            }
+            El<TextBlock>("DonutTotal").Text = Hm(total);
+
+            var legend = El<StackPanel>("Legend");
+            legend.Children.Clear();
+            if (projects.Count == 0)
+            {
+                var none = Text("No finished hours in this week yet.", 12.5, FontWeights.Normal, "Muted");
+                none.HorizontalAlignment = HorizontalAlignment.Center;
+                legend.Children.Add(none);
+            }
+            foreach (var p in projects)
+            {
+                string name = Json.Str(p, "name");
+                double s = Json.Num(p, "seconds", 0);
+                var row = new Grid { Margin = new Thickness(0, 0, 0, 9) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
+                row.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Background = Theme.Bright(shade(name)) });
+                var label = Text(name ?? NoProject, 13, FontWeights.Normal, "Text");
+                label.TextTrimming = TextTrimming.CharacterEllipsis;
+                Grid.SetColumn(label, 1);
+                row.Children.Add(label);
+                var hours = Text(Hm(s), 13, FontWeights.SemiBold, "Text");
+                Grid.SetColumn(hours, 2);
+                row.Children.Add(hours);
+                var pct = Text(Look.Percent(s, total) + "%", 12, FontWeights.Normal, "Muted");
+                pct.HorizontalAlignment = HorizontalAlignment.Right;
+                Grid.SetColumn(pct, 3);
+                row.Children.Add(pct);
+                legend.Children.Add(row);
+            }
+        }
+
+        // ================================================================== questions (decision 13-03)
+
+        /// <summary>"Start work": general work. The early-finish question, when owed, comes from the server's answer.</summary>
+        public void AskStartWork()
+        {
+            ShowTimerTab();
+            var t = StartTask(null, null);
+        }
+
+        /// <summary>Why are you taking a break? The reasons come from the server; "Other" needs a note.</summary>
+        public void AskBreak()
+        {
+            if (entryState != "running" || asking != null)
+            {
+                return;
+            }
+            var reasons = breakReasons.Count > 0 ? breakReasons : DefaultReasons();
+            Window dialog = Theme.Load("AskWindow.xaml");
+            ((TextBlock)dialog.FindName("TitleText")).Text = "Take a break";
+            ((TextBlock)dialog.FindName("MessageText")).Text = "Why are you taking a break? Your time stops counting until you press Back to work.";
+            var choices = (WrapPanel)dialog.FindName("Choices");
+            var note = (TextBox)dialog.FindName("NoteBox");
+            var error = (TextBlock)dialog.FindName("ErrorText");
+            note.Tag = "What is the break for?";
+            note.MaxLength = 200;
+            string chosen = null;
+            bool needsNote = false;
+            foreach (var reason in reasons)
+            {
+                string code = Json.Str(reason, "code");
+                bool withNote = Json.Bool(reason, "needs_note");
+                var pill = new RadioButton { Content = Json.Str(reason, "label") ?? code, GroupName = "Reason", Style = (Style)Application.Current.Resources["ChoicePill"] };
+                pill.Checked += delegate
+                {
+                    chosen = code;
+                    needsNote = withNote;
+                    note.Visibility = withNote ? Visibility.Visible : Visibility.Collapsed;
+                    error.Visibility = Visibility.Collapsed;
+                    if (withNote) note.Focus();
+                };
+                choices.Children.Add(pill);
+            }
+            ((Button)dialog.FindName("OkButton")).Click += delegate
+            {
+                if (chosen == null)
+                {
+                    ShowError(error, "Choose why you are taking a break.");
+                    return;
+                }
+                if (needsNote && note.Text.Trim().Length < 3)
+                {
+                    ShowError(error, "Write a few words about the break.");
+                    return;
+                }
+                string code = chosen;
+                string text = needsNote ? note.Text.Trim() : null;
+                dialog.Close();
+                if (TakeBreak != null) TakeBreak(code, text);
+            };
+            Open(dialog);
+        }
+
+        /// <summary>Why did your last working day end early? Null when the person cancels.</summary>
+        public Task<string> AskEarlyReason(Dictionary<string, object> owed)
+        {
+            var answer = new TaskCompletionSource<string>();
+            if (asking != null)
+            {
+                asking.Activate();
+                answer.SetResult(null);
+                return answer.Task;
+            }
+            DateTime day;
+            string label = DateTime.TryParseExact(Json.Str(owed, "date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day)
+                ? day.ToString("dddd d MMMM", CultureInfo.InvariantCulture)
+                : "Your last working day";
+            Window dialog = Theme.Load("AskWindow.xaml");
+            ((TextBlock)dialog.FindName("IconText")).Text = "\uE823";
+            ((TextBlock)dialog.FindName("TitleText")).Text = "Your last day ended early";
+            ((TextBlock)dialog.FindName("MessageText")).Text = label + " ended at " + Hm(Json.Num(owed, "worked_seconds", 0)) + " of "
+                + Hm(Json.Num(owed, "target_seconds", 0)) + ". Write why before you start today. Your manager sees this.";
+            var note = (TextBox)dialog.FindName("NoteBox");
+            var error = (TextBlock)dialog.FindName("ErrorText");
+            note.Visibility = Visibility.Visible;
+            note.Tag = "For example: doctor's appointment, power cut, internet down…";
+            note.MaxLength = 500;
+            var ok = (Button)dialog.FindName("OkButton");
+            ok.Content = "Start work";
+            bool answered = false;
+            ok.Click += delegate
+            {
+                string text = note.Text.Trim();
+                if (text.Length < 3)
+                {
+                    ShowError(error, "Write a few words — at least 3 characters.");
+                    return;
+                }
+                answered = true;
+                dialog.Close();
+                answer.TrySetResult(text);
+            };
+            dialog.Closed += delegate
+            {
+                if (!answered) answer.TrySetResult(null);
+            };
+            Open(dialog);
+            note.Focus();
+            return answer.Task;
+        }
+
+        private void Open(Window dialog)
+        {
+            asking = dialog;
+            dialog.Closed += delegate { asking = null; };
+            if (window.IsVisible)
+            {
+                dialog.Owner = window;
+            }
+            else
+            {
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+            dialog.Show();
+            dialog.Activate();
+        }
+
+        private static List<Dictionary<string, object>> DefaultReasons()
+        {
+            var list = new List<Dictionary<string, object>>();
+            foreach (var r in new[] { new[] { "lunch", "Lunch" }, new[] { "prayer", "Prayer" }, new[] { "rest", "Tea or rest" }, new[] { "personal", "Personal" }, new[] { "other", "Other" } })
+            {
+                list.Add(new Dictionary<string, object> { { "code", r[0] }, { "label", r[1] }, { "needs_note", r[0] == "other" } });
+            }
+            return list;
+        }
+
+        // ================================================================== helpers
+
+        private static TextBlock Text(string text, double size, FontWeight weight, string colour)
+        {
+            return new TextBlock { Text = text, FontSize = size, FontWeight = weight, Foreground = Theme.Get(colour), VerticalAlignment = VerticalAlignment.Center };
         }
 
         private static string Hm(double seconds)

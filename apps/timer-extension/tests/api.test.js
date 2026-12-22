@@ -29,7 +29,7 @@ test('headers are exactly as step 10 (with token and body)', async () => {
         Authorization: 'Bearer abc',
         Accept: 'application/json',
         'Content-Type': 'application/json',
-        'X-Timer-Client': 'extension/0.1.1',
+        'X-Timer-Client': 'extension/0.2.0',
     });
     assert.equal(f.calls[0].init.body, JSON.stringify({ task_id: 1 }));
     assert.deepEqual(res, { ok: true, status: 200, data: { server_time: 'x' } });
@@ -38,7 +38,7 @@ test('headers are exactly as step 10 (with token and body)', async () => {
 test('headers without token or body', async () => {
     const f = fakeFetch(204);
     const res = await request(f, { server: 'http://localhost:8000', token: null, method: 'GET', path: endpoints.state });
-    assert.deepEqual(f.calls[0].init.headers, { Accept: 'application/json', 'X-Timer-Client': 'extension/0.1.1' });
+    assert.deepEqual(f.calls[0].init.headers, { Accept: 'application/json', 'X-Timer-Client': 'extension/0.2.0' });
     assert.equal(f.calls[0].init.body, undefined);
     assert.equal(res.data, null);
 });

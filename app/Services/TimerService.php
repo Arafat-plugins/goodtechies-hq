@@ -7,8 +7,10 @@ use App\Exceptions\TimerStateException;
 use App\Models\Employee;
 use App\Models\Task;
 use App\Models\TimeEntry;
+use App\Models\TimeEntryBreak;
 use App\Models\User;
 use App\Support\AuditEvent;
+use App\Support\BreakReason;
 use App\Support\TimeEntryType;
 use App\Support\TimerFlag;
 use Illuminate\Database\Eloquent\Builder;
@@ -128,18 +130,24 @@ class TimerService
     /* ==================================================================== the verbs */
 
     /**
-     * Start tracking `$task`.
+     * Start tracking `$task` — or, with no task, GENERAL WORK: the remote main timer running with
+     * no task chosen (decision 13-03). Only a row that counts toward hours may have no task; an
+     * office task-timer breakdown is a split of a clocked day BY task, so it always names one.
      *
      * Idempotent on `$clientUuid`: a widget that sent the start, lost the connection before the
      * reply and sent it again gets back the entry it already made, not a second one.
      */
     public function start(
         Employee $employee,
-        Task $task,
+        ?Task $task,
         string $clientUuid,
         ?Carbon $at = null,
         bool $countsTowardHours = true,
     ): TimeEntry {
+        if ($task === null && ! $countsTowardHours) {
+            throw new \InvalidArgumentException('A task-timer breakdown entry needs a task.');
+        }
+
         $existing = $this->byClientUuid($clientUuid);
 
         if ($existing !== null) {
@@ -163,8 +171,8 @@ class TimerService
 
         $entry = $this->createOrRecover($clientUuid, fn (): TimeEntry => TimeEntry::create([
             'employee_id' => $employee->getKey(),
-            'task_id' => $task->getKey(),
-            'project_id' => $task->project_id,
+            'task_id' => $task?->getKey(),
+            'project_id' => $task?->project_id,
             'work_date' => $this->workDate($startedAt),
             'started_at' => $startedAt,
             'entry_type' => TimeEntryType::Auto,
@@ -197,7 +205,7 @@ class TimerService
      * Idempotent on `$clientUuid` the way `start()` is: a retried press that already landed
      * gets its own entry back rather than switching away from it.
      */
-    public function switchTo(Employee $employee, Task $task, string $clientUuid, bool $countsTowardHours = true): TimeEntry
+    public function switchTo(Employee $employee, ?Task $task, string $clientUuid, bool $countsTowardHours = true): TimeEntry
     {
         $existing = $this->byClientUuid($clientUuid);
 
@@ -208,7 +216,10 @@ class TimerService
         return DB::transaction(function () use ($employee, $task, $clientUuid, $countsTowardHours): TimeEntry {
             $current = $this->current($employee);
 
-            if ($current !== null && (int) $current->task_id === (int) $task->getKey()) {
+            // The same task — or general work to general work (decision 13-03).
+            $same = $task === null ? $current?->task_id === null : (int) $current?->task_id === (int) $task->getKey();
+
+            if ($current !== null && $same) {
                 return $current->isPaused() ? $this->resume($current) : $current;
             }
 
@@ -238,8 +249,12 @@ class TimerService
 
     /**
      * Pause a running entry. The pause's own clock starts here and is banked on resume or stop.
+     *
+     * Every pause is a BREAK with a reason (decision 13-03): `$reason` is what the person picked,
+     * or `Auto` when the system paused an idle timer — and null only when an older client paused
+     * without saying.
      */
-    public function pause(TimeEntry $entry, ?Carbon $at = null): TimeEntry
+    public function pause(TimeEntry $entry, ?Carbon $at = null, ?BreakReason $reason = null, ?string $note = null): TimeEntry
     {
         $this->assertOpen($entry);
 
@@ -253,6 +268,13 @@ class TimerService
             'paused_at' => $at,
             'last_heartbeat_at' => $this->latest($entry->last_heartbeat_at, $at),
         ])->save();
+        TimeEntryBreak::query()->create([
+            'time_entry_id' => $entry->getKey(),
+            'employee_id' => $entry->employee_id,
+            'started_at' => $at,
+            'reason' => $reason?->value,
+            'note' => $reason === BreakReason::Other && $note !== null ? mb_substr(trim($note), 0, 200) : null,
+        ]);
         app(ActivityService::class)->rollup($entry);
 
         $this->announce($entry, everyViewer: false);
@@ -280,10 +302,43 @@ class TimerService
             'idle_pending_from' => null,
             'idle_auto_paused_at' => null,
         ])->save();
+        $this->endBreak($entry, $at);
 
         $this->announce($entry, everyViewer: false);
 
         return $entry;
+    }
+
+    /**
+     * The open break of `$entry`, if it is on one — what the clients show ("On a break: Lunch").
+     */
+    public function openBreak(TimeEntry $entry): ?TimeEntryBreak
+    {
+        return $entry->isPaused()
+            ? TimeEntryBreak::query()->where('time_entry_id', $entry->getKey())->whereNull('ended_at')->first()
+            : null;
+    }
+
+    /**
+     * Close the entry's open break at `$at`. A break that would have begun after `$at` (a stop
+     * written back to a last heartbeat before the pause) never happened, so it is removed —
+     * the same rule `stop()` applies to the pause's seconds.
+     */
+    private function endBreak(TimeEntry $entry, Carbon $at): void
+    {
+        $open = TimeEntryBreak::query()->where('time_entry_id', $entry->getKey())->whereNull('ended_at')->first();
+
+        if ($open === null) {
+            return;
+        }
+
+        if ($open->started_at->greaterThan($at)) {
+            $open->delete();
+
+            return;
+        }
+
+        $open->forceFill(['ended_at' => $at])->save();
     }
 
     /**
@@ -326,6 +381,7 @@ class TimerService
             'idle_pending_from' => null,
             'idle_auto_paused_at' => null,
         ])->save();
+        $this->endBreak($entry, $endedAt);
         app(ActivityService::class)->rollup($entry);
 
         if ($flagReason !== null) {
@@ -1419,7 +1475,7 @@ class TimerService
         $paused = [];
 
         foreach ($overlong as $entry) {
-            $this->pause($entry, $now);
+            $this->pause($entry, $now, BreakReason::Auto);
             $this->flag($entry, TimerFlag::maxSession($maxHours), $now);
 
             $paused[] = (int) $entry->getKey();
@@ -1547,6 +1603,11 @@ class TimerService
      */
     private function refreshTaskTotal(int $taskId): void
     {
+        // General work has no task to total (decision 13-03); `(int) null` lands here as 0.
+        if ($taskId <= 0) {
+            return;
+        }
+
         // `tracked()`, not `counted()`: a task's total includes an office/Admin task-timer
         // breakdown row, which is what that row is for — it is only a PERSON's hours that must
         // never see it (decision 12-73).

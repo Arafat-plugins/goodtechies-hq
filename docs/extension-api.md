@@ -20,7 +20,7 @@ this file disagree, this file wins until a decision changes it. Dates are ISO 86
 - **Server address** is a setting in the extension (default `https://erp.goodtechies.com`;
   `http://127.0.0.1:8000` and `http://localhost:8000` allowed as-is; any other origin asks
   `chrome.permissions.request` at runtime). Requests carry `Authorization: Bearer <token>`,
-  `Accept: application/json`, `X-Timer-Client: extension/0.1.0`.
+  `Accept: application/json`, `X-Timer-Client: extension/0.2.0` (the Windows app: `desktop/1.1.0`).
 
 ## 2. Routes
 
@@ -30,8 +30,9 @@ this file disagree, this file wins until a decision changes it. Dates are ISO 86
 | `POST /api/extension/disconnect` | any of the three | — | `204` (token deleted, device revoked) |
 | `GET /api/timer/state` | `timer:track` | — | `200 State` |
 | `GET /api/timer/tasks` | `timer:read-tasks` | — | `200 {tasks:[{id,title,project}]}` (`BuildsTimerState::timeableTasks`) |
-| `POST /api/timer/start` | `timer:track` | `{task_id, client_uuid, started_at?}` | `200 State` (`TimerService::start`, `activity_source = extension`; a running entry on another task is switched, as the web does) |
-| `POST /api/timer/pause` | `timer:track` | `{time_entry_id}` | `200 State` |
+| `GET /api/timer/week?offset=0` | `timer:track` | — | `200 {week:{start,end,offset,total_seconds,target_seconds_per_day,days:[{date,seconds,projects:[{name,seconds}]}],projects:[{name,seconds}]}}` — the caller's own counted hours, Mon–Sun, `offset` −52…0 (clamped); the Windows app's week chart |
+| `POST /api/timer/start` | `timer:track` | `{task_id?, client_uuid, started_at?, early_reason?}` | `200 State`. **Main timer (§4a):** with nothing open it starts the day — `task_id` null is general work — after the early-finish check (`422 early_reason_required` until `early_reason` comes); with the main timer going it SWITCHES the time to `task_id`, or back to general work with `task_id` null |
+| `POST /api/timer/pause` | `timer:track` | `{time_entry_id, reason?, note?}` | `200 State`. A break: `reason` ∈ `break_reasons[].code`, `note` required for `other` (≤ 200). Optional only for clients before 0.2.0 |
 | `POST /api/timer/resume` | `timer:track` | `{time_entry_id}` | `200 State` |
 | `POST /api/timer/stop` | `timer:track` | `{time_entry_id}` | `200 State` |
 | `POST /api/timer/heartbeat` | `timer:heartbeat` | `{time_entry_id, client_uuid, samples:[Sample]}` (1–120 samples) | `200 State + {accepted, repeated, rejected:[{minute, reason}]}` |
@@ -57,6 +58,21 @@ Codes: `401 token_invalid` · `403 role_not_allowed` · `403 account_inactive` �
 `409 entry_not_running` · `409 entry_not_paused` · `422 validation_failed` (`errors` map, Laravel's) ·
 `422 code_invalid` · `429 too_many_requests`. `state` is present on 409 only.
 
+## 4a. The main timer (since 23 Dec 2026, decision 13-03)
+
+A remote person's day is ONE main timer. Every client shows the same four controls:
+
+| Control | Call | What happens |
+| --- | --- | --- |
+| **Start work** (nothing running) | `start {task_id: null}` | Opens general work. If `state.early_finish` is set, ask *"Your last working day (date) ended at H:MM of H:MM. Why?"* first and send it as `early_reason` (3–500 characters). Without it the server answers `422 {error: "early_reason_required", message, early_finish:{date, worked_seconds, target_seconds}, state}`. |
+| **▶ on a task** | `start {task_id}` | From nothing: starts the day on that task (same early-finish rule). While working: the time switches to that task; no gap, hours keep counting. |
+| **Stop task** (a task is running) | `start {task_id: null}` | Back to general work. The day goes on. |
+| **Break** | `pause {time_entry_id, reason, note?}` | Ask the reason from `state.break_reasons` (Lunch, Prayer, Tea or rest, Personal, Other + note). While paused `state.break` = `{reason, label, note, started_at}`. **Back to work** = `resume`. |
+| **End day** | `stop {time_entry_id}` | Ends the main timer. |
+
+`running.task` null means **general work** — show "General work", never "No task". `today.by_task` is the finished
+time per task today (`task_id` null = general work); add the running entry's live elapsed to its own row.
+
 ## 4. State — what both clients show
 
 The web timer's `TimerState` (`BuildsTimerState`, `TimeEntryResource`) **plus** `activity` and `device`:
@@ -70,7 +86,14 @@ The web timer's `TimerState` (`BuildsTimerState`, `TimeEntryResource`) **plus** 
   // 12 hours ended. `reason` is its flag sentence, null when the person stopped it; `by_server` is true
   // for the silence / closed-tab stops (`TimerFlag::isServerStop`) — the extension says those out loud.
   "last_stop": null | { "entry_id": 41, "task": "…", "ended_at": "…", "reason": "…" | null, "by_server": true },
-  "today": { "date": "2026-10-05", "counted_seconds": 9120, "pending_seconds": 0, "target_seconds": 18000 },
+  "today": { "date": "2026-10-05", "counted_seconds": 9120, "pending_seconds": 0, "target_seconds": 18000,
+             // 23 Dec 2026 (§4a): finished counted time per task today; task_id null = general work.
+             "by_task": [ { "task_id": 12, "title": "…", "project": "…", "seconds": 1800 }, { "task_id": null, "title": null, "project": null, "seconds": 1200 } ] },
+  // 23 Dec 2026 (§4a). `break`: the open break while paused. `break_reasons`: the list to offer.
+  // `early_finish`: only while nothing runs — the short day a reason is owed for, so ask before Start work.
+  "break": null | { "reason": "lunch" | null, "label": "Lunch", "note": null, "started_at": "…" },
+  "break_reasons": [ { "code": "lunch", "label": "Lunch", "needs_note": false }, …, { "code": "other", "label": "Other", "needs_note": true } ],
+  "early_finish": null | { "date": "2026-12-22", "worked_seconds": 12300, "target_seconds": 18000 },
   "heartbeat_seconds": 60,
   "heartbeat_timeout_minutes": 5,
   "manual_time_requires_approval": true,

@@ -188,3 +188,28 @@ it('marks an entry with no samples as having no activity data', function (): voi
         ->and($activity['sessions'][0]['activity_source'])->toBeNull()
         ->and($activity['summary']['idle_percent'])->toBe(0);
 });
+
+it('shows the day\'s breaks and the early-finish reason, to the Admin and the person only', function (): void {
+    // Decision 13-03: a lunch break on Tapu's entry, and the reason he wrote for finishing early.
+    $entry = TimeEntry::factory()->forEmployee($this->tapu->employee)->onTask($this->task)
+        ->running(Carbon::parse('2026-09-24 09:00:00'))->heartbeatAt(Carbon::parse('2026-09-24 11:00:00'))->create();
+    $timer = app(App\Services\TimerService::class);
+    $timer->pause($entry, Carbon::parse('2026-09-24 10:00:00'), App\Support\BreakReason::Lunch);
+    $timer->resume($entry->fresh(), Carbon::parse('2026-09-24 10:30:00'));
+    App\Models\EarlyFinishReason::create(['employee_id' => $this->tapu->employee->id, 'work_date' => '2026-09-24', 'worked_seconds' => 3600, 'target_seconds' => 18000, 'reason' => 'Doctor']);
+
+    // Somebody else's break on the same day never appears on Tapu's page.
+    $other = App\Models\Employee::factory()->forRole(App\Support\RoleName::REMOTE_EMPLOYEE)->create();
+    $otherEntry = TimeEntry::factory()->forEmployee($other)->onTask($this->task)->running(Carbon::parse('2026-09-24 09:00:00'))->create();
+    $timer->pause($otherEntry, Carbon::parse('2026-09-24 09:30:00'), App\Support\BreakReason::Personal);
+
+    foreach ([[$this->admin, '/admin/time/activity/'.$this->tapu->employee->id.'?date=2026-09-24'], [$this->tapu, '/employee/time/activity?date=2026-09-24']] as [$viewer, $url]) {
+        $activity = $this->actingAs($viewer)->get($url)->assertOk()->viewData('page')['props']['activity'];
+
+        expect($activity['breaks'])->toHaveCount(1)
+            ->and($activity['breaks'][0])->toMatchArray(['reason' => 'lunch', 'label' => 'Lunch', 'seconds' => 1800])
+            ->and($activity['early_finish'])->toMatchArray(['reason' => 'Doctor', 'worked_seconds' => 3600, 'target_seconds' => 18000]);
+    }
+
+    $this->actingAs($this->yaseen)->get('/admin/time/activity/'.$this->tapu->employee->id)->assertForbidden();
+})->group('permissions');

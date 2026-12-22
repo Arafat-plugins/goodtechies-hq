@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "goodERP Timer",
-    "version": "0.1.1",
+    "version": "0.2.0",
     "description": "While your timer is running, this extension records which website domain you are on (for example docs.google.com) and how long, whether you are active, and whether a video or a call is playing. It never records page addresses, page titles, page content, what you type, or screenshots. When the timer is paused or stopped, nothing is recorded.",
     "minimum_chrome_version": "116",
     "permissions": ["idle", "alarms", "storage", "tabs", "notifications"],

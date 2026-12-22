@@ -7,7 +7,7 @@ export const TEXT = Object.freeze({
     // Product
     APP_NAME: 'goodERP Timer',
     VERSION_LABEL: 'Version',
-    VERSION: '0.1.1',
+    VERSION: '0.2.0',
 
     // Disclosure (options page)
     DISCLOSURE_HEADING: 'What this extension records',
@@ -35,9 +35,30 @@ export const TEXT = Object.freeze({
     TASK_LABEL: 'Task',
     TASK_PLACEHOLDER: 'Choose a task',
     NO_TASKS: 'There are no open tasks to time.',
-    START: 'Start',
-    PAUSE: 'Pause',
     RESUME: 'Resume',
+
+    // The main timer (docs/extension-api.md §4a, decision 13-03). DATE, WORKED, TARGET and
+    // LABEL are replaced at runtime (lib/mainTimer.js, popup.js).
+    START_WORK: 'Start work',
+    GENERAL_WORK: 'General work',
+    SWITCH_TASK: 'Work on this task',
+    STOP_TASK: 'Stop task',
+    BREAK: 'Break',
+    BACK_TO_WORK: 'Back to work',
+    END_DAY: 'End day',
+    ON_BREAK: 'On a break: LABEL',
+    BREAK_REASON_LABEL: 'Why are you taking a break?',
+    BREAK_REASON_PLACEHOLDER: 'Choose a reason',
+    BREAK_NOTE_LABEL: 'Note',
+    START_BREAK: 'Start break',
+    CANCEL: 'Cancel',
+    BREAK_REASON_REQUIRED: 'Choose a reason for the break.',
+    BREAK_NOTE_REQUIRED: 'Please add a short note.',
+    BREAK_NOTE_LONG: 'Please keep the note to 200 characters.',
+    EARLY_QUESTION: 'Your last working day (DATE) ended at WORKED of TARGET. Why?',
+    EARLY_REASON_SHORT: 'Please write at least 3 characters.',
+    EARLY_REASON_LONG: 'Please keep it to 500 characters.',
+    TODAY_BY_TASK: 'Today by task',
 
     // A stop the server made (December 2026 issue list, phase 2). TASK_NAME, HH:MM and
     // N_MINUTES are replaced at runtime (lib/stopNotice.js).
@@ -45,7 +66,6 @@ export const TEXT = Object.freeze({
     STOPPED_MESSAGE: 'TASK_NAME stopped at HH:MM: goodERP heard nothing from this browser for N_MINUTES minutes (the computer slept, went offline, or Chrome was closed). Start it again when you are back.',
     STOPPED_TASK_FALLBACK: 'Your timer',
     STOPPED_LINE: 'Your last timer stopped by itself at HH:MM: goodERP heard nothing from this browser for N_MINUTES minutes.',
-    STOP: 'Stop',
     STATUS_RUNNING: 'Running',
     STATUS_PAUSED: 'Paused',
     TIMER_LABEL: 'Time on this entry',
@@ -90,7 +110,7 @@ export const TEXT = Object.freeze({
     INSTALL_HEADING: 'Install in short',
     INSTALL_STEPS: Object.freeze([
         'Open chrome://extensions (or edge://extensions in Edge) and turn on Developer mode.',
-        'Choose Load unpacked and pick the goodtechies-timer-0.1.1 folder.',
+        'Choose Load unpacked and pick the goodtechies-timer-0.2.0 folder.',
         'In goodERP, open Profile → Connect timer extension and copy the 8-character code.',
         'Click the extension icon, paste the code and press Connect.',
         'Pin the icon so the timer is always one click away.',

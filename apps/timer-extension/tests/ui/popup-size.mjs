@@ -1,9 +1,10 @@
 // popup-size.mjs — the three pages fit their fixed sizes, with a fake `chrome`.
 //
-// Opens popup, prompt and options from file:// for three canned worker views
-// (not paired; running; auto-paused) and checks there is no horizontal
-// overflow anywhere and no vertical overflow in the popup and the prompt.
-// Also checks the running popup shows the right H:MM:SS and "left today".
+// Opens popup, prompt and options from file:// for canned worker views
+// (not paired; running; auto-paused; nothing running; general work; on a break;
+// an early finish owed) and checks there is no horizontal overflow anywhere and
+// no vertical overflow in the popup and the prompt. Also checks the running popup
+// shows the right H:MM:SS and "left today", and the main timer's lines (§4a).
 //
 // Run: npm run test:ui   (PLAYWRIGHT_BROWSERS_PATH must point at the browsers)
 
@@ -26,17 +27,35 @@ const ACTIVITY = {
 };
 const DEVICE = { id: 3, name: 'Chrome extension', paired_at: iso(NOW - 86400000) };
 
-function pairedView(running, activity, prompt) {
+const BREAK_REASONS = [
+    { code: 'lunch', label: 'Lunch', needs_note: false },
+    { code: 'prayer', label: 'Prayer', needs_note: false },
+    { code: 'tea', label: 'Tea or rest', needs_note: false },
+    { code: 'personal', label: 'Personal', needs_note: false },
+    { code: 'other', label: 'Other', needs_note: true },
+];
+const BY_TASK = [
+    { task_id: 7, title: 'Homepage redesign: hero section and navigation', project: 'Woodford website', seconds: 3600 },
+    { task_id: 9, title: 'Invoice follow-up', project: 'Buffalo Modular', seconds: 1800 },
+    { task_id: 8, title: 'Weekly report', project: null, seconds: 1200 },
+    { task_id: null, title: null, project: null, seconds: 2520 },
+];
+
+function pairedView(running, activity, prompt, extra = {}) {
     return {
         state: {
             server_time: iso(NOW),
             running,
-            today: { date: '2026-10-05', counted_seconds: 9120, pending_seconds: 0, target_seconds: 18000 },
+            today: { date: '2026-10-05', counted_seconds: 9120, pending_seconds: 0, target_seconds: 18000, by_task: BY_TASK },
+            break: null,
+            break_reasons: BREAK_REASONS,
+            early_finish: null,
             heartbeat_seconds: 60,
             heartbeat_timeout_minutes: 5,
             manual_time_requires_approval: true,
             activity,
             device: DEVICE,
+            ...extra,
         },
         state_at: NOW,
         server: 'https://erp.goodtechies.com',
@@ -78,6 +97,14 @@ const FIXTURES = {
         { idle_from: iso(NOW - 360000), windowId: 12, notificationId: null },
     ),
     idle: pairedView(null, ACTIVITY, null),
+    general: pairedView({ ...ENTRY, task: null }, ACTIVITY, null),
+    break: pairedView(
+        { ...ENTRY, state: 'paused', paused_at: iso(NOW - 600000) },
+        ACTIVITY,
+        null,
+        { break: { reason: 'lunch', label: 'Lunch', note: null, started_at: iso(NOW - 600000) } },
+    ),
+    early: pairedView(null, ACTIVITY, null, { early_finish: { date: '2026-10-04', worked_seconds: 12300, target_seconds: 18000 } }),
 };
 
 const PAGES = [
@@ -180,8 +207,27 @@ for (const pageSpec of PAGES) {
             console.log(`${label} counter "${counter}" left "${left}" ${ok ? 'ok' : `want "${wantCounter}" "${wantLeft}"`}`);
         }
 
-        if (pageSpec.name === 'popup' && fixtureName === 'idle') {
-            // Paired, nothing running: the project picker filters the task picker.
+        if (pageSpec.name === 'popup' && ['general', 'break', 'early'].includes(fixtureName)) {
+            // The main timer (§4a): general work is named, a break shows its reason, an early finish asks why.
+            const lines = await page.evaluate(() => ({
+                task: document.querySelector('#task-name').textContent,
+                breakLine: document.querySelector('#break-line').hidden ? null : document.querySelector('#break-line').textContent,
+                early: document.querySelector('#early').hidden ? null : document.querySelector('#early-question').textContent,
+                start: document.querySelector('#start').textContent,
+            }));
+            const want = {
+                general: lines.task === 'General work' && lines.breakLine === null,
+                break: lines.breakLine === 'On a break: Lunch',
+                early: lines.early === 'Your last working day (Sun 4 Oct) ended at 3:25 of 5:00. Why?' && lines.start === 'Start work',
+            }[fixtureName];
+            if (!want) {
+                failed++;
+            }
+            console.log(`${label} ${JSON.stringify(lines)} ${want ? 'ok' : 'unexpected'}`);
+        }
+
+        if (pageSpec.name === 'popup' && fixtureName === 'running') {
+            // Running: the project picker filters the task picker that switches the time.
             const pickers = () => page.evaluate(() => ({
                 projects: [...document.querySelectorAll('#project option')].map((o) => [o.textContent, o.value]),
                 project: document.querySelector('#project').value,

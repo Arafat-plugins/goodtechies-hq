@@ -1703,6 +1703,34 @@ Android app, the iPhone app and browsers with the next deploy, no new APK:
 - **When shipped:** people who used 1.0.6 through Chrome sign in once in 1.0.7 (the app's WebView keeps its own
   cookies); those already on the WebView screen stay signed in. Same signing key, so it installs over 1.0.6.
 
+### The main timer and the new Windows tracker — built 23 Dec 2026 ✅ (decision 13-03)
+
+The client sent a reference design ("time tracker modern design … build like that") for the Windows tracker, then
+asked for the timer itself to change: *"time tracker a shudhu time tracking hobe . and break neyar karon gula
+thakbe . and kono din early checkout diye thakle porerdin timetraker on korar shomoy just reason likhte hobe …"*.
+
+- **One main timer for remote staff.** Start work → general work (an entry with no task); ▶ on a task switches the
+  time to it (task time keeps its project); Stop task → back to general work; Break asks why (Lunch, Prayer, Tea or
+  rest, Personal, Other + note; the system's idle pause is `auto`); Back to work; End day. Migration
+  `2026_12_23_0001_main_timer_breaks_and_early_reasons` (nullable task/project with CHECKs, `time_entry_breaks`,
+  `early_finish_reasons`). `WorkDayService`: a remote person whose last working day ended more than 5 minutes below
+  target writes why before the next start (422 `early_reason_required`). Office attendance is unchanged.
+- **Admins see it** on the activity day: a Breaks card (time, length, reason, note) and "Finished early … Reason".
+- **Every client:** website (`TimerControls`, task cards, `EarlyFinishDialog`, `BreakReasonDialog`), Chrome
+  extension **0.2.0** (`apps/timer-extension`, `goodtechies-timer-0.2.0.zip`), Windows app **1.1.0**.
+- **Windows app 1.1.0:** the reference design — Timer / Tasks / Reports tabs, a ring of today against the target,
+  tasks as coloured pills by project with today's time on each, Start work / Break / End day, the break and
+  early-finish questions, a week chart and project half-ring (`GET /api/timer/week`, the caller's own counted hours).
+  Blue-violet look (the owner did not pick a colour; goodERP orange is one line in `Theme.Apply`).
+- **Tests:** `MainTimerTest` (15), `TimerWeekTest` (5), activity-day breaks + early reason, matrix row for
+  `api/timer/week`, `TaskTimerFlowTest` updated (a remote ⏹ on a card now leaves general work running). JS 139/139,
+  extension 80/80, Windows self-test 73/73. Checked by hand on this PC: the Windows app (early question → general
+  work → task → lunch break → back → stop task) and the website as Tapu (early question → Start work → Break: Prayer →
+  Back to work → My activity shows the break → End day); the test rows were removed afterwards.
+- **Known limits:** correcting a general-work entry by hand, or adding time by hand on the timesheet's general-work
+  row, needs a task (manual entries always name one). Remote staff must update to extension 0.2.0 / app 1.1.0: older
+  clients still work, but cannot answer the early-finish question, and their breaks have no reason.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

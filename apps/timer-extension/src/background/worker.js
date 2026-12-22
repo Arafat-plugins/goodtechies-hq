@@ -16,6 +16,8 @@
 //   getState / sync / setServer / meeting → the view (see view())
 //   getTasks, start, pause, resume, stop, idleDecision, pair, disconnect
 //     → the API result {ok, status, data, offline?, reconnect?} plus `view`
+//   start {task_id: number|null, early_reason?} and pause {reason?, note?} follow the
+//     main timer (docs/extension-api.md §4a); `running.task` null is general work.
 //   pair with a non-manifest server not yet granted → {needsPermission: '<origin>/*'}
 
 import { classify, callSource } from '../lib/classifier.js';
@@ -507,12 +509,21 @@ async function handleCommand({ cmd, payload = {} }) {
             if (!s.token) {
                 return NOT_PAIRED;
             }
-            const res = afterApi(s, await api(s, 'POST', endpoints.start, {
-                task_id: payload.task_id,
+            // The main timer (docs/extension-api.md §4a): task_id null is general work. With
+            // nothing open this starts the day; with the main timer going it switches the time.
+            const body = {
+                task_id: Number.isInteger(payload.task_id) ? payload.task_id : null,
                 client_uuid: crypto.randomUUID(),
-            }));
+            };
+            if (typeof payload.early_reason === 'string') {
+                body.early_reason = payload.early_reason;
+            }
+            const res = afterApi(s, await api(s, 'POST', endpoints.start, body));
             if (res.ok) {
                 await applyState(s, res.data);
+            } else if (res.status === 422 && res.data?.error === 'early_reason_required') {
+                // The short day a reason is owed for comes with the State: the popup asks it.
+                await applyState(s, res.data.state);
             }
             await save(s, STATE_KEYS);
             return answer(s, res);
@@ -528,7 +539,15 @@ async function handleCommand({ cmd, payload = {} }) {
             if (!running) {
                 return NO_ENTRY;
             }
-            const res = afterApi(s, await api(s, 'POST', endpoints[cmd], { time_entry_id: running.id }));
+            const body = { time_entry_id: running.id };
+            // A break carries its reason (§4a): `reason` from state.break_reasons, `note` for Other.
+            if (cmd === 'pause' && typeof payload.reason === 'string') {
+                body.reason = payload.reason;
+                if (typeof payload.note === 'string' && payload.note !== '') {
+                    body.note = payload.note;
+                }
+            }
+            const res = afterApi(s, await api(s, 'POST', endpoints[cmd], body));
             if (res.ok) {
                 await applyState(s, res.data);
             } else if (res.status === 409) {

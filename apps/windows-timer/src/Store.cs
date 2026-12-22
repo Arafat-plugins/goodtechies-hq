@@ -28,6 +28,7 @@ namespace GoodErpTimer
         public string DeviceName;
         public string LastProject;
         public string UserName;
+        public List<long> RecentTasks = new List<long>();
 
         public Store()
         {
@@ -71,6 +72,19 @@ namespace GoodErpTimer
             DeviceName = Json.Str(d, "device_name") ?? ("Windows on " + Environment.MachineName);
             LastProject = Json.Str(d, "last_project");
             UserName = Json.Str(d, "user_name");
+            RecentTasks = new List<long>();
+            var recent = d == null || !d.ContainsKey("recent_tasks") ? null : d["recent_tasks"] as System.Collections.IEnumerable;
+            if (recent != null)
+            {
+                foreach (object id in recent)
+                {
+                    long value;
+                    if (id != null && long.TryParse(Convert.ToString(id, System.Globalization.CultureInfo.InvariantCulture), out value) && value > 0)
+                    {
+                        RecentTasks.Add(value);
+                    }
+                }
+            }
             Token = Unprotect(Json.Str(d, "token"));
         }
 
@@ -83,6 +97,7 @@ namespace GoodErpTimer
                 { "device_name", DeviceName },
                 { "last_project", LastProject },
                 { "user_name", UserName },
+                { "recent_tasks", RecentTasks },
                 { "token", Protect(Token) },
             };
             WriteAtomically(SettingsPath, Json.Write(d));

@@ -30,6 +30,9 @@ Route::middleware(['auth:sanctum', 'remote-timer'])->group(function (): void {
     Route::get('/timer/tasks', [TimerController::class, 'tasks'])
         ->middleware('abilities:timer:read-tasks')
         ->name('api.timer.tasks');
+    Route::get('/timer/week', [TimerController::class, 'week'])
+        ->middleware('abilities:timer:track')
+        ->name('api.timer.week');
     Route::post('/timer/start', [TimerController::class, 'start'])
         ->middleware('abilities:timer:track')
         ->name('api.timer.start');

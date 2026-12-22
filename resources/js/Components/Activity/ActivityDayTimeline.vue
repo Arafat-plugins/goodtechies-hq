@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { ActivityMinute, ActivitySession, ActivityState } from '@/Components/Activity/activity';
 import { stateClass, stateLabel } from '@/Components/Activity/activity';
+import { entryTaskName } from '@/Components/Timer/mainTimer';
 import { cn } from '@/lib/utils';
 
 /**
@@ -72,7 +73,7 @@ const blocks = computed<Block[]>(() => {
     return props.sessions.map((session) => {
         const start = Date.parse(session.started_at);
         const end = session.ended_at ? Date.parse(session.ended_at) : Date.now();
-        const name = [session.task?.name ?? 'No task', session.project?.name].filter(Boolean).join(' · ');
+        const name = [entryTaskName(session.task), session.project?.name].filter(Boolean).join(' · ');
 
         return {
             id: session.id,
@@ -92,7 +93,7 @@ const blocks = computed<Block[]>(() => {
                     left: percent(at),
                     width: (MINUTE / total) * 100,
                     state: minute.state,
-                    label: `${parts.join(' · ')} — ${session.task?.name ?? 'No task'}`,
+                    label: `${parts.join(' · ')} — ${entryTaskName(session.task)}`,
                 };
             }),
         };

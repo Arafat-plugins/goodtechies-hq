@@ -53,6 +53,8 @@ class StartTaskTimerRequest extends FormRequest
         return [
             'client_uuid' => ['nullable', 'uuid'],
             'clock_in' => ['sometimes', 'boolean'],
+            // A remote person starting their day from a task card, when an early finish is owed.
+            'early_reason' => ['nullable', 'string', 'max:500'],
         ];
     }
 
@@ -113,5 +115,12 @@ class StartTaskTimerRequest extends FormRequest
     public function clockIn(): bool
     {
         return $this->boolean('clock_in');
+    }
+
+    public function earlyReason(): ?string
+    {
+        $reason = $this->validated('early_reason');
+
+        return $reason === null ? null : (string) $reason;
     }
 }

@@ -8,9 +8,14 @@
    Get a code**, paste the 8-character code, and click **Connect**.
 4. The goodERP icon is now next to the clock (click the **^** arrow if you do not see it; drag it onto the
    taskbar to keep it visible). It starts by itself when Windows starts.
-5. Click the icon to open the goodERP Timer window → choose the **project** and the **task** → **Start**. The
-   window shows the running time, today's hours and what is being recorded right now. A green dot on the
-   tray icon means running, amber means paused. Closing the window keeps the timer running in the tray.
+5. Click the icon to open the goodERP Timer window and press **Start work**. Your day's time counts from now.
+   - If your last working day ended before your daily hours, it first asks **why** — write a few words.
+   - To record how long a task takes, press the task (▶). Press **Stop task** to go back to general work;
+     your day keeps counting either way.
+   - **Break** asks why (Lunch, Prayer, Tea or rest, Personal, Other). The time stops until **Back to work**.
+   - **End day** when you finish.
+   A green dot on the tray icon means working, amber means on a break. Closing the window keeps the timer
+   running in the tray. **Reports** shows your week.
 
 The app, the website and the Chrome extension are **one timer**: start it in any of them.
 

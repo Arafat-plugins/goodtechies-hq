@@ -190,7 +190,8 @@ const START_KEY = 'hq.timer.start';
  */
 export interface StartIntent {
     clientUuid: string;
-    taskId: number;
+    /** The task the start was for; null is "Start work" — general work (decision 13-03). */
+    taskId: number | null;
     userId: number | null;
     /** `Date.now()` when the intent was minted. */
     createdAt: number;
@@ -216,7 +217,7 @@ export function readStartIntent(): StartIntent | null {
         if (
             parsed === null ||
             typeof parsed.clientUuid !== 'string' ||
-            typeof parsed.taskId !== 'number' ||
+            (typeof parsed.taskId !== 'number' && parsed.taskId !== null) ||
             typeof parsed.createdAt !== 'number'
         ) {
             return null;

@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import type { AdminTimeEntry } from '@/Components/Time/time';
 import { adminTimeRoutes, clockTime, shortDate } from '@/Components/Time/time';
+import { entryTaskName } from '@/Components/Timer/mainTimer';
 import { formatDuration } from '@/Components/Timer/timer';
 import { Button } from '@/Components/ui/button';
 
@@ -72,7 +73,7 @@ function approve(): void {
                     <span class="text-muted-foreground">· {{ shortDate(entry.work_date) }}</span>
                 </p>
                 <p class="text-sm text-muted-foreground">
-                    {{ entry.task?.name ?? 'No task' }}
+                    {{ entryTaskName(entry.task) }}
                     <template v-if="entry.project"> · {{ entry.project.name }}</template>
                 </p>
                 <p class="text-xs tabular-nums text-muted-foreground">

@@ -106,6 +106,18 @@ class TimeEntry extends Model
         return $this->belongsTo(Task::class);
     }
 
+    /** Every pause of this entry and why (decision 13-03). */
+    public function breaks(): HasMany
+    {
+        return $this->hasMany(TimeEntryBreak::class);
+    }
+
+    /** General work: a stretch of the remote main timer with no task chosen (decision 13-03). */
+    public function isGeneralWork(): bool
+    {
+        return $this->task_id === null;
+    }
+
     /**
      * @return BelongsTo<Project, $this>
      */

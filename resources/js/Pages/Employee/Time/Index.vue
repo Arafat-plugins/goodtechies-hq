@@ -7,6 +7,7 @@ import PageShell from '@/Components/PageShell.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
 import TimeEntryDialog from '@/Components/Timer/TimeEntryDialog.vue';
+import { entryTaskName } from '@/Components/Timer/mainTimer';
 import TimerControls from '@/Components/Timer/TimerControls.vue';
 import type { TimeableTask, TimeDay, TimeEntry, TimerState } from '@/Components/Timer/timer';
 import { formatDuration, formatTimeOfDay, useTimer } from '@/Components/Timer/timer';
@@ -105,7 +106,8 @@ useLiveProps(['timer', 'days', 'flagged_count'], { intervalMs: ATTENDANCE_POLL_M
                     <CardHeader>
                         <CardTitle class="text-sm font-medium">Timer</CardTitle>
                         <CardDescription>
-                            One session at a time. It checks in once a minute, and if it stops
+                            One timer for the day: start work, switch it to a task, take a
+                            break or end the day. It checks in once a minute, and if it stops
                             checking in for more than
                             {{ props.timer.heartbeat_timeout_minutes }} minutes the entry is
                             ended at its last check-in so a closed laptop records nothing extra.
@@ -142,7 +144,7 @@ useLiveProps(['timer', 'days', 'flagged_count'], { intervalMs: ATTENDANCE_POLL_M
                     v-if="days.length === 0"
                     :icon="TimerIcon"
                     title="Nothing tracked in this stretch"
-                    description="Start the timer on a task, or add a session by hand if the timer missed one."
+                    description="Start work on the timer, or add a session by hand if the timer missed one."
                 >
                     <template #action>
                         <Button type="button" variant="outline" @click="addByHand">
@@ -172,7 +174,7 @@ useLiveProps(['timer', 'days', 'flagged_count'], { intervalMs: ATTENDANCE_POLL_M
                             <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <p class="truncate text-sm font-medium">
-                                        {{ entry.task?.name ?? 'Task removed' }}
+                                        {{ entryTaskName(entry.task) }}
                                     </p>
                                     <p class="truncate text-xs text-muted-foreground">
                                         <span v-if="entry.project">{{ entry.project.name }} · </span>
@@ -189,7 +191,7 @@ useLiveProps(['timer', 'days', 'flagged_count'], { intervalMs: ATTENDANCE_POLL_M
                                         type="button"
                                         size="sm"
                                         variant="ghost"
-                                        :aria-label="`Correct the entry on ${entry.task?.name ?? 'this task'}`"
+                                        :aria-label="`Correct the entry on ${entryTaskName(entry.task)}`"
                                         @click="correct(entry)"
                                     >
                                         <Pencil aria-hidden="true" />

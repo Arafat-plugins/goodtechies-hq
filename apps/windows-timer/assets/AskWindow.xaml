@@ -1,0 +1,33 @@
+<!--
+    goodERP Timer — a question before an action (decision 13-03): why you are taking a break (the
+    reasons from the server, a note for "Other"), or why your last working day ended early. Filled
+    and answered by Ui.cs (MainView.AskBreak / AskEarlyReason).
+-->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="goodERP Timer" Width="420" SizeToContent="Height" ResizeMode="NoResize" Topmost="True"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" TextOptions.TextFormattingMode="Display">
+    <Border Style="{StaticResource CardStyle}" Margin="16" Padding="22,20,22,18">
+        <StackPanel>
+            <Border Width="48" Height="48" CornerRadius="24" Background="{DynamicResource PrimaryGradient}" HorizontalAlignment="Left" Margin="0,0,0,14">
+                <TextBlock x:Name="IconText" Text="&#xEC32;" FontFamily="{StaticResource Icons}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="White" />
+            </Border>
+            <TextBlock x:Name="TitleText" Text="Take a break" FontFamily="{StaticResource Display}" FontSize="20" FontWeight="Bold" Margin="0,0,0,8" Foreground="{DynamicResource Text}" />
+            <TextBlock x:Name="MessageText" Style="{StaticResource BodyText}" Foreground="{DynamicResource Muted}" Margin="0,0,0,16" />
+            <WrapPanel x:Name="Choices" Margin="0,0,0,4" />
+            <TextBox x:Name="NoteBox" Style="{StaticResource AreaBox}" Visibility="Collapsed" />
+            <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="CancelButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Cancel" Margin="0,0,10,0" IsCancel="True" />
+                <Button x:Name="OkButton" Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="Start break" />
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>

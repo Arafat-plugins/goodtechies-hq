@@ -74,7 +74,7 @@ function submit(): void {
             <DialogHeader>
                 <DialogTitle>Turn down these hours</DialogTitle>
                 <DialogDescription v-if="entry">
-                    {{ formatDuration(entry.duration_seconds) }} on {{ entry.task?.name ?? 'a task' }},
+                    {{ formatDuration(entry.duration_seconds) }} on {{ entry.task?.name ?? 'general work' }},
                     {{ shortDate(entry.work_date) }} — {{ entry.employee.name }}.
                 </DialogDescription>
             </DialogHeader>

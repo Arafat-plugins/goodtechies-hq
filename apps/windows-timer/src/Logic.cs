@@ -398,4 +398,102 @@ namespace GoodErpTimer
             }
         }
     }
+
+    /// <summary>
+    /// The modern window's small rules (December 2026): a project's initials and colour, the week's
+    /// label, the chart's scale and the recent-task list. Here, not in Ui.cs, so SelfTest checks them.
+    /// </summary>
+    public static class Look
+    {
+        public const int Colours = 6;
+
+        /// <summary>"Website redesign" → "WR", "Website" → "WE", nothing → "•".</summary>
+        public static string Initials(string project)
+        {
+            var words = (project ?? "").Split(new[] { ' ', '-', '_', '.', '&', '+', '(', ')' }, StringSplitOptions.RemoveEmptyEntries)
+                .Where(w => char.IsLetterOrDigit(w[0])).ToList();
+            if (words.Count == 0)
+            {
+                return "\u2022";
+            }
+            string text = words.Count == 1
+                ? words[0].Substring(0, Math.Min(2, words[0].Length))
+                : words[0].Substring(0, 1) + words[1].Substring(0, 1);
+            return text.ToUpper(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Percent of the day's target, whole numbers, 0 with no target.</summary>
+        public static int Percent(double done, double target)
+        {
+            if (target <= 0)
+            {
+                return 0;
+            }
+            return (int)Math.Floor(Math.Max(0, done) * 100 / target);
+        }
+
+        /// <summary>"21 – 27 Dec 2026", "30 Nov – 6 Dec 2026", "28 Dec 2026 – 3 Jan 2027".</summary>
+        public static string WeekLabel(DateTime start, DateTime end)
+        {
+            var c = CultureInfo.InvariantCulture;
+            if (start.Year != end.Year)
+            {
+                return start.ToString("d MMM yyyy", c) + " \u2013 " + end.ToString("d MMM yyyy", c);
+            }
+            if (start.Month != end.Month)
+            {
+                return start.ToString("d MMM", c) + " \u2013 " + end.ToString("d MMM yyyy", c);
+            }
+            return start.ToString("%d", c) + " \u2013 " + end.ToString("d MMM yyyy", c);
+        }
+
+        /// <summary>The chart's x axis for the longest day: the axis length and the gap between ticks, in hours.</summary>
+        public static int[] Axis(double maxSeconds)
+        {
+            int hours = (int)Math.Ceiling(Math.Max(0, maxSeconds) / 3600.0);
+            int step = hours <= 4 ? 1 : hours <= 8 ? 2 : hours <= 16 ? 4 : 6;
+            int length = Math.Max(4, (int)Math.Ceiling(hours / (double)step) * step);
+            return new[] { length, step };
+        }
+
+        /// <summary>The task just started goes first; at most `max`, no repeats.</summary>
+        public static List<long> PushRecent(IEnumerable<long> recent, long id, int max)
+        {
+            var list = new List<long> { id };
+            list.AddRange((recent ?? new long[0]).Where(x => x != id));
+            return list.Take(max).ToList();
+        }
+    }
+
+    /// <summary>
+    /// One colour per project in the task pills, given in name order after a Reset, so projects next
+    /// to each other differ (six colours repeat past six projects). The week chart colours by the
+    /// project's rank that week instead, so no two in one chart share a colour.
+    /// </summary>
+    public sealed class ProjectColours
+    {
+        private readonly Dictionary<string, int> map = new Dictionary<string, int>(StringComparer.CurrentCultureIgnoreCase);
+
+        public void Reset(IEnumerable<string> names)
+        {
+            map.Clear();
+            foreach (string name in names.Select(n => n ?? "").Distinct(StringComparer.CurrentCultureIgnoreCase)
+                .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase))
+            {
+                Index(name);
+            }
+        }
+
+        public int Index(string name)
+        {
+            string key = name ?? "";
+            int index;
+            if (!map.TryGetValue(key, out index))
+            {
+                index = map.Count % Look.Colours;
+                map[key] = index;
+            }
+            return index;
+        }
+    }
 }

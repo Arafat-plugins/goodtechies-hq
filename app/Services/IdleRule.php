@@ -71,7 +71,7 @@ class IdleRule
         }
 
         return DB::transaction(function () use ($entry, $idleStart, $now): bool {
-            $this->timer->pause($entry, $idleStart);
+            $this->timer->pause($entry, $idleStart, \App\Support\BreakReason::Auto);
 
             $entry->forceFill([
                 'idle_pending_from' => $idleStart,

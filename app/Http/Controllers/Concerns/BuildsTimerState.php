@@ -9,6 +9,8 @@ use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Services\SettingsService;
 use App\Services\TimerService;
+use App\Services\WorkDayService;
+use App\Support\BreakReason;
 use App\Support\TimerFlag;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -63,6 +65,14 @@ trait BuildsTimerState
             // when the person stopped it themselves. Absent while something is running.
             'last_stop' => $running === null ? $this->lastStop($employee) : null,
 
+            // Decision 13-03 — the main timer. `break`: the open break while paused, and why.
+            // `break_reasons`: the choices every client offers (one list, kept here).
+            // `early_finish`: with nothing running, the short day a reason is owed for, so a
+            // client can ask BEFORE "Start work" instead of after a refusal.
+            'break' => $this->openBreak($timer, $running),
+            'break_reasons' => BreakReason::choices(),
+            'early_finish' => $running === null ? app(WorkDayService::class)->earlyFinishOwed($employee) : null,
+
             'today' => [
                 'date' => $today->toDateString(),
                 // Banked, finished and approved. The running entry is NOT in here — the widget
@@ -72,6 +82,10 @@ trait BuildsTimerState
                 // Finished but unsigned. Shown beside the total in words, never folded into it.
                 'pending_seconds' => $timer->pendingSecondsOn($employee, $today),
                 'target_seconds' => $timer->targetSecondsFor($employee),
+                // Finished, counted time per task today — the "how long on each task" the main
+                // timer keeps (decision 13-03). General work is the row with `task_id` null. The
+                // running entry is not in here, for the reason given above.
+                'by_task' => $this->todayByTask($employee, $today),
             ],
 
             // The client pings once a minute (Part D §7). Sent rather than hard-coded in Vue so
@@ -110,6 +124,60 @@ trait BuildsTimerState
      *
      * @return list<array{id: int, title: string, project: string|null}>
      */
+    /**
+     * @return array{reason: string|null, label: string, note: string|null, started_at: string}|null
+     */
+    private function openBreak(TimerService $timer, ?TimeEntry $running): ?array
+    {
+        $break = $running === null ? null : $timer->openBreak($running);
+
+        if ($break === null) {
+            return null;
+        }
+
+        $reason = $break->reason === null ? null : BreakReason::tryFrom($break->reason);
+
+        return [
+            'reason' => $reason?->value,
+            'label' => $reason?->label() ?? 'Break',
+            'note' => $break->note,
+            'started_at' => $break->started_at->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @return list<array{task_id: int|null, title: string|null, project: string|null, seconds: int}>
+     */
+    private function todayByTask(Employee $employee, Carbon $today): array
+    {
+        $rows = TimeEntry::query()
+            ->where('employee_id', $employee->getKey())
+            ->whereDate('work_date', $today->toDateString())
+            ->stopped()
+            ->counted()
+            ->groupBy('task_id')
+            ->selectRaw('task_id, sum(duration_seconds) as seconds')
+            ->toBase()
+            ->get();
+
+        $tasks = Task::query()
+            ->whereIn('id', $rows->pluck('task_id')->filter()->values())
+            ->with('project:id,name')
+            ->get(['id', 'title', 'project_id'])
+            ->keyBy('id');
+
+        return $rows
+            ->map(fn ($row): array => [
+                'task_id' => $row->task_id === null ? null : (int) $row->task_id,
+                'title' => $row->task_id === null ? null : $tasks->get($row->task_id)?->title,
+                'project' => $row->task_id === null ? null : $tasks->get($row->task_id)?->project?->name,
+                'seconds' => (int) $row->seconds,
+            ])
+            ->sortByDesc('seconds')
+            ->values()
+            ->all();
+    }
+
     /**
      * @return array{entry_id: int, task: string|null, ended_at: string, reason: string|null, by_server: bool}|null
      */

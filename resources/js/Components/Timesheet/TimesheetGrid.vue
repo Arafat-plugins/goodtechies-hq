@@ -3,6 +3,7 @@ import { Plus } from '@lucide/vue';
 import { computed } from 'vue';
 import type { TimesheetCell, TimesheetDay, TimesheetRow, TimesheetTotals } from '@/Components/Timesheet/timesheet';
 import { againstTarget, cellSentence, daySentence, formatDuration } from '@/Components/Timesheet/timesheet';
+import { GENERAL_WORK_LABEL } from '@/Components/Timer/mainTimer';
 import { Button } from '@/Components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -134,7 +135,7 @@ function add(date: string, taskId: number | null): void {
                         class="flex min-w-0 items-start justify-between gap-3 border-t pt-2"
                     >
                         <div class="min-w-0">
-                            <p class="text-sm">{{ pair.row.task?.title ?? 'Task removed' }}</p>
+                            <p class="text-sm">{{ pair.row.task?.title ?? GENERAL_WORK_LABEL }}</p>
                             <p v-if="pair.row.project" class="text-xs text-muted-foreground">
                                 {{ pair.row.project.name }}
                             </p>
@@ -212,7 +213,7 @@ function add(date: string, taskId: number | null): void {
                 <tbody>
                     <tr v-for="row in rows" :key="row.key" class="border-b">
                         <th scope="row" class="p-2 text-left align-top font-normal">
-                            <span class="block text-xs break-words lg:text-sm">{{ row.task?.title ?? 'Task removed' }}</span>
+                            <span class="block text-xs break-words lg:text-sm">{{ row.task?.title ?? GENERAL_WORK_LABEL }}</span>
                             <span v-if="row.project" class="block text-xs break-words text-muted-foreground">
                                 {{ row.project.name }}
                             </span>

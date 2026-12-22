@@ -1236,6 +1236,8 @@ function permissionMatrix(): array
         ['POST', 'api/extension/disconnect', ['REMOTE_EMPLOYEE' => 404] + $api],
         ['GET', 'api/timer/state', $api],
         ['GET', 'api/timer/tasks', $api],
+        // The Windows app's week chart: the caller's own hours only (tests/Feature/Extension/TimerWeekTest.php).
+        ['GET', 'api/timer/week', $api],
         ['POST', 'api/timer/start', $apiAction],
         ['POST', 'api/timer/pause', $apiAction],
         ['POST', 'api/timer/resume', $apiAction],

@@ -44,3 +44,21 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
+    scheme:
+      testTargets:
+        - goodERPUITests
+
+  # The app tested in the iOS Simulator on GitHub's Mac (UITests/GoodErpUITests.swift): the live
+  # sign-in page, and a test page served as goodERP for dialogs, links, files, downloads, mic.
+  goodERPUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: goodERP
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.goodtechies.erp.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"

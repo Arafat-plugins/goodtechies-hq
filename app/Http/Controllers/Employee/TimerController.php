@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Employee;
 
+use App\Exceptions\EarlyFinishReasonRequired;
 use App\Exceptions\TimerStateException;
 use App\Http\Controllers\Concerns\BuildsTimerState;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Time\PauseTimerRequest;
 use App\Http\Requests\Time\ReplayTimerRequest;
 use App\Http\Requests\Time\StartTimerRequest;
 use App\Models\Employee;
@@ -13,6 +15,7 @@ use App\Models\TimeEntry;
 use App\Services\ActivityService;
 use App\Services\IdleRule;
 use App\Services\TimerService;
+use App\Services\WorkDayService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,37 +62,49 @@ class TimerController extends Controller
 
         // Resolved through Task::visibleTo(), so starting a timer on a task this person is not
         // assigned to is 404 — the same answer the task itself gives them.
-        $task = Task::query()
+        $task = $request->taskId() === null ? null : Task::query()
             ->visibleTo($request->user())
             ->notArchived()
             ->whereKey($request->taskId())
             ->firstOrFail();
 
+        // "Start work" (no task: general work) or a task (decision 13-03). With the main timer
+        // already going it switches what the time goes to; from nothing it starts the day, after
+        // an early-finish reason if one is owed.
+        if ($this->timer->current($employee) !== null) {
+            return $this->settle(fn () => $this->timer->switchTo($employee, $task, $request->clientUuid()), $task === null ? 'Back to general work.' : 'Now working on '.$task->title.'.');
+        }
+
+        try {
+            app(WorkDayService::class)->assertMayStart($employee, $request->earlyReason());
+        } catch (EarlyFinishReasonRequired $e) {
+            return back()->withErrors(['early_reason' => $e->getMessage()]);
+        }
+
         return $this->settle(
             fn () => $this->timer->start($employee, $task, $request->clientUuid(), $request->startedAt()),
-            'Timer started.',
+            'Work started.',
         );
     }
 
-    public function pause(Request $request): RedirectResponse
+    /** A break, with why (decision 13-03). */
+    public function pause(PauseTimerRequest $request): RedirectResponse
     {
-        Gate::authorize('track', TimeEntry::class);
-
-        return $this->onOpenEntry($request, fn (TimeEntry $entry) => $this->timer->pause($entry), 'Timer paused.');
+        return $this->onOpenEntry($request, fn (TimeEntry $entry) => $this->timer->pause($entry, null, $request->breakReason(), $request->breakNote()), 'On a break.');
     }
 
     public function resume(Request $request): RedirectResponse
     {
         Gate::authorize('track', TimeEntry::class);
 
-        return $this->onOpenEntry($request, fn (TimeEntry $entry) => $this->timer->resume($entry), 'Timer running again.');
+        return $this->onOpenEntry($request, fn (TimeEntry $entry) => $this->timer->resume($entry), 'Back to work.');
     }
 
     public function stop(Request $request): RedirectResponse
     {
         Gate::authorize('track', TimeEntry::class);
 
-        return $this->onOpenEntry($request, fn (TimeEntry $entry) => $this->timer->stop($entry), 'Timer stopped and the time saved.');
+        return $this->onOpenEntry($request, fn (TimeEntry $entry) => $this->timer->stop($entry), 'Day ended and the time saved.');
     }
 
     /**
