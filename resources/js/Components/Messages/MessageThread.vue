@@ -3215,7 +3215,7 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                         )
                     "
                 >
-                    <div class="flex min-w-0 flex-1 flex-wrap items-end gap-1 py-1 pl-1 sm:pl-1.5">
+                    <div class="flex min-w-0 flex-1 flex-wrap items-end gap-1 py-1 pr-1 pl-1 sm:pr-3 sm:pl-1.5">
                         <!--
                             12-77: while a recording or a preview is in hand the paperclip, the
                             textarea and Mentions step aside (`v-show`, so the draft text is kept)
