@@ -1,11 +1,15 @@
 <?php
 
+use App\Models\EarlyFinishReason;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\User;
 use App\Services\ActivityService;
+use App\Services\TimerService;
+use App\Support\BreakReason;
+use App\Support\RoleName;
 use App\Support\TrackingMode;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -193,15 +197,15 @@ it('shows the day\'s breaks and the early-finish reason, to the Admin and the pe
     // Decision 13-03: a lunch break on Tapu's entry, and the reason he wrote for finishing early.
     $entry = TimeEntry::factory()->forEmployee($this->tapu->employee)->onTask($this->task)
         ->running(Carbon::parse('2026-09-24 09:00:00'))->heartbeatAt(Carbon::parse('2026-09-24 11:00:00'))->create();
-    $timer = app(App\Services\TimerService::class);
-    $timer->pause($entry, Carbon::parse('2026-09-24 10:00:00'), App\Support\BreakReason::Lunch);
+    $timer = app(TimerService::class);
+    $timer->pause($entry, Carbon::parse('2026-09-24 10:00:00'), BreakReason::Lunch);
     $timer->resume($entry->fresh(), Carbon::parse('2026-09-24 10:30:00'));
-    App\Models\EarlyFinishReason::create(['employee_id' => $this->tapu->employee->id, 'work_date' => '2026-09-24', 'worked_seconds' => 3600, 'target_seconds' => 18000, 'reason' => 'Doctor']);
+    EarlyFinishReason::create(['employee_id' => $this->tapu->employee->id, 'work_date' => '2026-09-24', 'worked_seconds' => 3600, 'target_seconds' => 18000, 'reason' => 'Doctor']);
 
     // Somebody else's break on the same day never appears on Tapu's page.
-    $other = App\Models\Employee::factory()->forRole(App\Support\RoleName::REMOTE_EMPLOYEE)->create();
+    $other = Employee::factory()->forRole(RoleName::REMOTE_EMPLOYEE)->create();
     $otherEntry = TimeEntry::factory()->forEmployee($other)->onTask($this->task)->running(Carbon::parse('2026-09-24 09:00:00'))->create();
-    $timer->pause($otherEntry, Carbon::parse('2026-09-24 09:30:00'), App\Support\BreakReason::Personal);
+    $timer->pause($otherEntry, Carbon::parse('2026-09-24 09:30:00'), BreakReason::Personal);
 
     foreach ([[$this->admin, '/admin/time/activity/'.$this->tapu->employee->id.'?date=2026-09-24'], [$this->tapu, '/employee/time/activity?date=2026-09-24']] as [$viewer, $url]) {
         $activity = $this->actingAs($viewer)->get($url)->assertOk()->viewData('page')['props']['activity'];

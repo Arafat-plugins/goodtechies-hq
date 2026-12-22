@@ -9,15 +9,18 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Time\StartTaskTimerRequest;
 use App\Models\Employee;
 use App\Models\TimeEntry;
+use App\Services\AttendanceService;
 use App\Services\SettingsService;
 use App\Services\TaskTimerService;
 use App\Services\TimerService;
+use App\Support\BreakReason;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 /**
  * ▶ / ⏸ / ⏹ on a task card and in the drawer, for everyone who works tasks (flow F3).
@@ -59,10 +62,10 @@ class TaskTimerController extends Controller
 
         // A break, with why (decision 13-03).
         $data = $request->validate([
-            'reason' => ['nullable', 'string', \Illuminate\Validation\Rule::in(\App\Support\BreakReason::pickable())],
+            'reason' => ['nullable', 'string', Rule::in(BreakReason::pickable())],
             'note' => ['nullable', 'string', 'max:200', 'required_if:reason,other'],
         ]);
-        $reason = isset($data['reason']) ? \App\Support\BreakReason::from($data['reason']) : null;
+        $reason = isset($data['reason']) ? BreakReason::from($data['reason']) : null;
 
         return $this->onOpenEntry($request, fn (TimeEntry $entry) => $this->timer->pause($entry, null, $reason, $data['note'] ?? null), 'Timer paused.');
     }
@@ -100,7 +103,7 @@ class TaskTimerController extends Controller
         }
 
         // Client doc 2026-10-05: a page of theirs is alive, so a closed-tab mark is cancelled.
-        app(\App\Services\AttendanceService::class)->stillHere($request->user()?->employee);
+        app(AttendanceService::class)->stillHere($request->user()?->employee);
 
         return response()->json([
             'server_time' => Carbon::now()->toIso8601String(),

@@ -10,12 +10,14 @@ use App\Models\TimeEntry;
 use App\Models\TimeEntryBreak;
 use App\Services\ExtensionPairingService;
 use App\Services\TimerService;
+use App\Services\WorkDayService;
 use App\Support\BreakReason;
 use App\Support\RoleName;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 
 /*
 |--------------------------------------------------------------------------
@@ -83,7 +85,7 @@ function MAIN_at(int $minutes): void
     TimeEntry::query()->open()->update(['last_heartbeat_at' => Carbon::now()]);
 }
 
-function MAIN_start(mixed $test, ?int $taskId = null, array $extra = []): Illuminate\Testing\TestResponse
+function MAIN_start(mixed $test, ?int $taskId = null, array $extra = []): TestResponse
 {
     return $test->withToken($test->token)->postJson('/api/timer/start', ['task_id' => $taskId, 'client_uuid' => (string) Str::uuid(), ...$extra]);
 }
@@ -274,11 +276,11 @@ it('never asks an office person, and never without a target', function (): void 
     // A schedule always carries daily hours, so "no target" is a person with no schedule.
     $noTarget = Employee::factory()->forRole(RoleName::REMOTE_EMPLOYEE)->create();
     MAIN_day($noTarget, $this->task, '2026-09-23', 600);
-    expect(app(App\Services\WorkDayService::class)->earlyFinishOwed($noTarget))->toBeNull();
+    expect(app(WorkDayService::class)->earlyFinishOwed($noTarget))->toBeNull();
 
     $office = Employee::factory()->forRole(RoleName::EMPLOYEE)->create();
     MAIN_day($office, $this->task, '2026-09-23', 600);
-    expect(app(App\Services\WorkDayService::class)->earlyFinishOwed($office))->toBeNull();
+    expect(app(WorkDayService::class)->earlyFinishOwed($office))->toBeNull();
 });
 
 /* ============================================================== privacy */
