@@ -18,7 +18,9 @@ on:
 jobs:
   build:
     if: github.repository == 'Arafat-plugins/goodtechies-hq'
-    runs-on: macos-15
+    # macos-latest, not a pinned image: the first run waited 15 minutes for a macos-15 machine and was
+    # cancelled ("capacity constraints"); latest is the pool GitHub keeps largest.
+    runs-on: macos-latest
     timeout-minutes: 30
     defaults:
       run:
