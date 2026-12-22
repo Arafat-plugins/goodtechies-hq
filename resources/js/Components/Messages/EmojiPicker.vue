@@ -86,7 +86,7 @@ function onCloseAutoFocus(event: Event): void {
             </Button>
         </PopoverTrigger>
         <PopoverContent
-            :align="mode === 'reaction' ? 'center' : 'end'"
+            :align="mode === 'reaction' ? 'center' : 'start'"
             side="top"
             class="max-h-72 w-72 overflow-y-auto p-2"
             :aria-label="mode === 'reaction' ? 'Add a reaction' : 'Emoji'"

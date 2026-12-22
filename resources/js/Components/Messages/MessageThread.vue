@@ -3122,6 +3122,13 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                         )
                     "
                 >
+                    <!--
+                        WhatsApp's order (the client, 23 Dec 2026: the buttons had gone to the far
+                        side): Emoji and Attach on the left, the text, then Mic / Send on the right.
+                        Phones have emoji on the keyboard; the button is for computers.
+                    -->
+                    <span class="hidden sm:contents"><EmojiPicker :disabled="posting" @pick="insertEmoji" /></span>
+
                     <TooltipProvider :delay-duration="150">
                         <Tooltip>
                             <TooltipTrigger as-child>
@@ -3168,8 +3175,6 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                         @blur="onComposerBlur"
                     />
 
-                    <!-- December 2026: phones have emoji on the keyboard; the button is for computers. -->
-                    <span class="hidden sm:contents"><EmojiPicker :disabled="posting" @pick="insertEmoji" /></span>
 
                     <VoiceRecorder
                         ref="recorderEl"
@@ -3218,6 +3223,13 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                             Telegram does it. They come back the moment the clip is sent or
                             discarded.
                         -->
+                        <!--
+                            WhatsApp's order (the client, 23 Dec 2026: the buttons had gone to the
+                            far side): Emoji and Attach on the left, the text, then Mic / Send on
+                            the right. Phones have emoji on the keyboard; the button is for computers.
+                        -->
+                        <span v-show="!voiceActive" class="hidden sm:contents"><EmojiPicker :disabled="posting" @pick="insertEmoji" /></span>
+
                         <TooltipProvider :delay-duration="150">
                             <Tooltip>
                                 <TooltipTrigger as-child>
@@ -3272,9 +3284,6 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                             (`min-w-0 flex-1 basis-40`) while it is hidden, and the mic button. On
                             a browser that cannot record, both roots are nothing.
                         -->
-                        <!-- December 2026: phones have emoji on the keyboard; the button is for computers. -->
-                        <span v-show="!voiceActive" class="hidden sm:contents"><EmojiPicker :disabled="posting" @pick="insertEmoji" /></span>
-
                         <VoiceRecorder
                             ref="recorderEl"
                             v-model:clip="voiceClip"
