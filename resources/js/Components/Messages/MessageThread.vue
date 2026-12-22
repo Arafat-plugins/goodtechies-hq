@@ -1541,6 +1541,35 @@ function onMediaLoad(): void {
     }
 }
 
+/**
+ * The client, 23 Dec 2026: on a phone a chat opened at its OLDEST message. The Messages page
+ * renders the team channel behind the conversation list (hidden) so a tap only reveals it — and a
+ * hidden list has no height, so the jump to the bottom on mount went nowhere. Whenever the list
+ * changes size (shown, the keyboard opens, the window turns) and the reader has not scrolled up,
+ * it is put back at the newest message.
+ */
+let listSizeObserver: ResizeObserver | null = null;
+
+function watchListSize(): void {
+    const el = listEl.value;
+
+    if (el === null || typeof ResizeObserver === 'undefined') {
+        return;
+    }
+
+    listSizeObserver = new ResizeObserver(() => {
+        if (pinned && el.clientHeight > 0) {
+            scrollToBottom();
+        }
+    });
+    listSizeObserver.observe(el);
+}
+
+onBeforeUnmount(() => {
+    listSizeObserver?.disconnect();
+    listSizeObserver = null;
+});
+
 /** Only if they were already there. Somebody reading back through yesterday stays there. */
 function keepAtBottom(wasAtBottom: boolean): void {
     if (!wasAtBottom) {
@@ -2196,6 +2225,7 @@ onMounted(() => {
     // screen.
     scrollToBottom();
     pinned = true;
+    watchListSize();
     syncViewing();
 
     void load();
