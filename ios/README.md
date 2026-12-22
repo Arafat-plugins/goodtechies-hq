@@ -23,6 +23,20 @@ on the public `Arafat-plugins/goodtechies-hq` repository:
 3. uploads **`goodERP-unsigned.ipa`** — open the run, scroll to *Artifacts*, download
    `goodERP-ios-unsigned` (a zip with the .ipa inside).
 
+## Tested without installing it
+
+Every push that touches `ios/` also runs the app in the **iOS Simulator** on GitHub's Mac (job
+`ui-test` in `.github/workflows/ios.yml`) on a small iPhone, a large iPhone and an iPad:
+
+- the live site opens on the sign-in page — light, dark and landscape — and survives pull to reload;
+- a test page served *as* goodERP (`UITests/TestPage.swift`, compiled into Debug builds only, never
+  into the `.ipa` people install) checks alert / confirm / prompt, a goodERP link opening inside the app,
+  another site opening in Safari, the file input's Photo Library / Choose File menu, a download opening
+  the share sheet, the microphone granted to goodERP and the camera refused.
+
+Each step leaves a screenshot: open the run → **Artifacts** → `goodERP-ios-screenshots-small-iphone`,
+`-large-iphone`, `-ipad`. That is how to see a change on an iPhone without installing it.
+
 ## Installing on the team's iPhones
 
 An iPhone only runs an app signed for it. Two ways:

@@ -34,6 +34,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         webView.allowsBackForwardNavigationGestures = true
         webView.isOpaque = false
         webView.backgroundColor = .systemBackground
+        webView.accessibilityIdentifier = "goodERP.web"
         #if DEBUG
         if #available(iOS 16.4, *) { webView.isInspectable = true }
         #endif
@@ -47,6 +48,15 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        #if DEBUG
+        // UI tests only (ios/UITests): a test page served AS goodERP — its address is the site's,
+        // so every rule below (links, dialogs, microphone, downloads) treats it exactly like the
+        // real pages. A Release build, the one people install, has no such switch.
+        if let page = ProcessInfo.processInfo.environment["GOODERP_TEST_PAGE"] {
+            webView.loadHTMLString(page, baseURL: SitePolicy.siteURL)
+            return
+        }
+        #endif
         webView.load(URLRequest(url: SitePolicy.siteURL))
     }
 
