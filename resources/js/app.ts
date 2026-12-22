@@ -25,6 +25,7 @@ import {
     withFilters,
     writeSavedFilters,
 } from '@/lib/taskFilterMemory';
+import { titleWithCount } from '@/lib/tabTitle';
 import { toast } from '@/lib/toast';
 import { disarmUnsavedGuard } from '@/lib/unsavedGuard';
 import { isVersionAnswer, markNewVersion } from '@/lib/version';
@@ -312,7 +313,8 @@ const pages = import.meta.glob<{ default: DefineComponent }>('./Pages/**/*.vue')
 trackInputModality();
 
 createInertiaApp({
-    title: (title) => (title ? `${title} — ${appName}` : appName),
+    // December 2026 issue list: "(3) Messages — goodERP" while anything is unread (lib/tabTitle.ts).
+    title: (title) => titleWithCount(title ? `${title} — ${appName}` : appName),
     resolve: async (name) => {
         const page = pages[`./Pages/${name}.vue`];
 

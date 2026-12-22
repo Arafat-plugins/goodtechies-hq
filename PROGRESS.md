@@ -1551,6 +1551,101 @@ Asked for by the client after the VPS launch: *"need an android app for this …
   - Tests: `tests/Feature/Push` (19).
 - **Deploy:** `deploy/deploy.sh` now runs `php artisan push:vapid --write`, which creates the VAPID keys once and never replaces them. The release adds a migration.
 
+## Post-launch — December 2026 issue list (planned 22 Dec 2026; phases 1 and 2 built)
+
+The client's list of 21–22 Dec 2026, investigated in code and planned in four phases. Each phase
+starts only on the client's go.
+
+| Phase | What | Cause found | Status |
+| --- | --- | --- | --- |
+| 1 | **Holidays for employees** + **instant sound and "(3) goodERP" title count in a background tab** | Holidays exist only at `/admin/holidays` (`HolidayPolicy::viewAny` already allows any active user). A hidden tab stops every refresh by design (`useLiveRefresh` → `deliver()` returns while hidden; bell and shell poll only while visible), so the chime waits for the tab to come back. First check the live site's socket is actually connected | ✅ built 22 Dec 2026 — see below |
+| 2 | **Remote timer stops by itself** | Decision 12-80: closing the last goodERP tab stops every open entry after `LEAVING_GRACE_SECONDS` = 30 s unless a heartbeat lands after the mark — the extension beats once a minute, so it loses roughly half the time. Also the 5-min heartbeat timeout (sleep, network) and the 5-min idle auto-pause. First read the live flags (`TimerFlag` reasons) to see which one fires | ✅ built 22 Dec 2026 — see below |
+| 3 | **Android: voice and media cannot be sent** → a Kotlin WebView shell (mic, camera, file chooser, downloads, existing FCM push), APK 1.0.7 | Very likely the phones run `WebViewFallbackActivity` (Chrome did not take over within 8 s): it has no file chooser and no microphone permission, and the manifest has no `RECORD_AUDIO`. Not yet confirmed on a phone. A full native rewrite was advised against (every screen twice) | ✅ APK 1.0.7 built 22 Dec 2026 — see below |
+| 4 | **Windows timer app** for remote staff, naming the program in front instead of "Outside Chrome" | A Chrome extension cannot see other programs. Decision 13-01: C# / .NET tray app on the existing extension API; screenshots stay off | not started |
+| 5 | **iPhone app** (asked 22 Dec 2026) | No Mac on this PC; the client wants a native app for the team's own iPhones, no App Store (decision 13-02) | 🔄 code + cloud build written 22 Dec 2026 — first build needs a push |
+
+### Phase 1 — built 22 Dec 2026 ✅
+
+- **Holidays for everybody.** New read-only `GET /holidays` (`Shared/HolidayController`, `Pages/Shared/Holidays.vue`,
+  Employee or Accountant layout) with a **Holidays** row in the Employee and Accountant menus and "See all" on the
+  Employee dashboard's Upcoming holidays card. No write route; an Admin who opens `/holidays` is redirected to
+  `/admin/holidays`, which is unchanged.
+- **Sound and count in a background tab.** Confirmed on the live site first: the socket is on (`echo`/`pusher`
+  chunks load, `/broadcasting/auth` succeeds, Reverb answers 101). New read-only `GET /live/unread`
+  (`Shared/UnreadController`: unread messages, per conversation, bell count — no text, marks nothing read, does not
+  move `last_seen_at`). A hidden tab reads it every 20 s (`Components/Realtime/background.ts`) and at once when the
+  socket rings `inbox.message`; the answers feed the existing chime rules (`lib/sound.ts`) unchanged. The tab title
+  now carries the unread total, "(3) Messages — goodERP" (`lib/tabTitle.ts`, Inertia `title` callback), visible or not.
+- **Proof:** `tests/Feature/Workforce/SharedHolidaysTest.php` (5), `tests/Feature/Realtime/BackgroundUnreadTest.php` (5),
+  two matrix rows. Browser check on a local server as a temporary employee (removed afterwards): menu row and page in
+  the employee shell; with the tab hidden, a DM from the Admin moved the title 23 → 24 and played the arrival sound
+  ~20 s later without returning to the tab; coming back did not play it twice.
+- **Known limit:** Chrome slows timers in a tab hidden for more than 5 minutes to once a minute, so the poll can lag
+  up to a minute there; the socket path is instant. A browser plays sound only after the person has clicked once in
+  that tab since opening it.
+- **Deploy:** no migration. `deploy-live.bat`.
+
+### Phase 2 — built 22 Dec 2026 ✅
+
+The live server could not be read from this session (blocked), so the fix was built from the code; the three
+causes it covers are the three ways the server ends a remote session on its own.
+
+- **A closed tab no longer stops a timer the extension is keeping.** Every extension heartbeat marks the
+  employee's extension alive for 150 s (`TimerService::markExtensionAlive`); `stopLeft` skips them while it is,
+  and the extension's next beat cancels the mark. Decision 12-80 still stops a web-only timer at the tab close.
+- **A power cut or a dropped connection no longer stops the timer and loses the minutes.** A heartbeat for an
+  entry the server stopped for silence or a closed tab (`TimerFlag::isServerStop`) re-opens it when the minutes
+  form an unbroken chain from the stop and nothing newer was started (`resumeAfterSilence`); the samples are
+  stored and the flag cleared. A stop the person pressed, a hole in the minutes (the computer slept) or a newer
+  session keeps the stop.
+- **A silence inside a running entry is not counted.** A batch whose first minute comes after the timeout ends
+  the entry at its last check-in, flagged (`stopIfSilentBefore`) — before, an unswept entry counted the sleep.
+  A backlog checks in at the end of its last minute, not at the moment it arrived (`checkInFor`).
+- **The person is told.** The state carries `last_stop` (how the last session ended, `by_server`); extension
+  **0.1.1** shows a Chrome notification ("… stopped at 3:12 PM: goodERP heard nothing from this browser for 5
+  minutes …") and the same line in the popup, and sends an entry's whole backlog in one tick (up to 12 × 120).
+  Contract: `docs/extension-api.md` §4 and §7.
+- **Proof:** `tests/Feature/Extension/TimerKeepsRunningTest.php` (9); `apps/timer-extension/tests/stopNotice.test.js`
+  (7, extension unit tests 68/68). Not run: the Playwright e2e/UI runs (no browser driver here).
+- **Deploy:** no migration. `deploy-live.bat`, then hand out `Claude outputs/goodtechies-timer-0.1.1.zip`: each
+  remote employee copies the new files OVER the old folder, in the same place, and presses Reload on
+  `chrome://extensions` — that keeps the pairing. A folder in a new place is a new extension and must be paired again.
+
+### Phase 3 — APK 1.0.7 built 22 Dec 2026 ✅
+
+- **The app is now Kotlin with its own WebView** (`android/app/src/main/java/com/goodtechies/erp/MainActivity.kt`,
+  `SitePolicy.kt`; the Java launcher, the Chrome hand-off library `androidbrowserhelper` and its fallback screen
+  are gone). It answers the page's **microphone** request (goodERP only, after Android's permission; refused for
+  good → a dialog that opens goodERP's Android settings), opens Android's **file picker** for any file input
+  (several files when allowed, a camera option for images — no CAMERA permission declared, on purpose),
+  **downloads** through the Download manager with the sign-in cookie, and opens other sites outside the app.
+  Notifications (Firebase, 1.0.6) and the sign-in keeping are unchanged, ported to Kotlin.
+- **Web:** Profile's notification card no longer tells app users to install Chrome; `lib/push.ts` comment.
+- **Tests:** `gradlew.bat testDebugUnitTest` → 16/16 (`SitePolicyTest.kt` 6, `MainActivityTest.kt` 10, Robolectric:
+  where it opens, notification links, microphone granted to goodERP only after Android's permission, an interrupted
+  prompt is not a refusal, a refusal for good shows the dialog that opens goodERP's settings, no CAMERA permission).
+  `LauncherTest.java` removed with the launcher it tested. The first test run caught a real bug: the first-run
+  notifications prompt cancels a microphone prompt, which the app had read as "refused for good".
+- **Build machine:** this PC now has Microsoft JDK 17 (`C:\Users\Ideapad 5\Android\jdk17`) and the Android SDK
+  (`…\Android\Sdk`: platform 36, build-tools 35.0.0, platform-tools); `android/local.properties` (git-ignored)
+  points at it. Build with `JAVA_HOME=C:\Users\IDEAPA~1\Android\jdk17` (the short path: `sdkmanager.bat` breaks on
+  the space in "Ideapad 5"), then `gradlew.bat assembleRelease`.
+- **APK:** `Claude outputs/goodERP-1.0.7.apk` (2.6 MB, versionCode 8), signed with `android/keystore/`; its SHA-256
+  matches `public/.well-known/assetlinks.json`. Not yet tried on a real phone.
+
+### Phase 5 — iPhone app, code written 22 Dec 2026 🔄 (decision 13-02)
+
+- `ios/`: Swift/UIKit, one WKWebView screen with the Android 1.0.7 behaviour (microphone for goodERP only, file
+  input with Photo Library / Take Photo / Choose File, downloads → share sheet, JS alert/confirm/prompt, other sites
+  outside, swipe back, pull to reload). `SitePolicy.swift` + `swift test` (5 tests). `ios/README.md` has the install
+  steps.
+- Built by `.github/workflows/ios.yml` on GitHub's macOS runner (public repo only) → artifact `goodERP-unsigned.ipa`.
+  **Not compiled yet**: the first run happens on the next push; expect a fix round if Xcode objects to anything.
+- Install: Sideloadly / AltStore on the Windows PC with the person's own Apple ID — 7-day re-sign, no notifications.
+  The paid account ($99/yr) removes both limits.
+- **When shipped:** people who used 1.0.6 through Chrome sign in once in 1.0.7 (the app's WebView keeps its own
+  cookies); those already on the WebView screen stay signed in. Same signing key, so it installs over 1.0.6.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

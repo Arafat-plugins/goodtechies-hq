@@ -1,4 +1,4 @@
-import { Bell, CalendarCheck, CalendarDays, CalendarOff, CalendarRange, ChartColumn, FileText, FolderKanban, LayoutDashboard, ListChecks, MessagesSquare, Timer, UserRound, UsersRound, Video } from '@lucide/vue';
+import { Bell, CalendarCheck, CalendarDays, CalendarOff, CalendarRange, ChartColumn, FileText, FolderKanban, LayoutDashboard, ListChecks, MessagesSquare, PartyPopper, Timer, UserRound, UsersRound, Video } from '@lucide/vue';
 import type { TrackingMode } from '@/types';
 import type { NavGroup, NavItem } from './types';
 
@@ -74,6 +74,8 @@ export function employeeNav(trackingMode: TrackingMode | null | undefined): NavG
                 // about the shell (Part C §1 gives the cell to every role), so this points at
                 // `/leave` and the page picks `EmployeeLayout` from the viewer's surface.
                 { label: 'My Leave', href: '/leave', icon: CalendarOff },
+                // December 2026 issue list: the company holiday calendar, read-only (`/holidays`).
+                { label: 'Holidays', href: '/holidays', icon: PartyPopper },
 
                 // **My Payslip (Phase 9).** Part C §1 gives *view own payslip* to every role, so
                 // this row exists on all three shells — and it points at the SHARED `/payslip`,

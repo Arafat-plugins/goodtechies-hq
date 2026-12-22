@@ -1,0 +1,46 @@
+# goodERP for iPhone and iPad (December 2026). XcodeGen builds goodERP.xcodeproj from this file on
+# the build Mac (.github/workflows/ios.yml), so no Xcode project is kept in Git.
+name: goodERP
+options:
+  bundleIdPrefix: com.goodtechies
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  goodERP:
+    type: application
+    platform: iOS
+    sources:
+      - path: goodERP
+      - path: Sources/SitePolicy
+    info:
+      path: goodERP/Info.plist
+      properties:
+        CFBundleDisplayName: goodERP
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIRequiresFullScreen: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSMicrophoneUsageDescription: goodERP uses the microphone to record voice messages.
+        NSCameraUsageDescription: goodERP uses the camera to take a photo to attach to a message or task.
+        NSPhotoLibraryUsageDescription: goodERP opens your photos so you can attach one to a message or task.
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.goodtechies.erp
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO

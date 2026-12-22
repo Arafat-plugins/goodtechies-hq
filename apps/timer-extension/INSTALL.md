@@ -10,10 +10,10 @@ It connects to `https://erp.goodtechies.com` unless you change the server addres
 
 You need one of these from your admin:
 
-- `goodtechies-timer-0.1.0.zip` — unzip it (right-click → **Extract All…**), or
-- the unpacked folder `goodtechies-timer-0.1.0`.
+- `goodtechies-timer-0.1.1.zip` — unzip it (right-click → **Extract All…**), or
+- the unpacked folder `goodtechies-timer-0.1.1`.
 
-Keep the folder somewhere it will stay, for example `Documents\goodtechies-timer-0.1.0`.
+Keep the folder somewhere it will stay, for example `Documents\goodtechies-timer-0.1.1`.
 The browser loads the extension from that folder every time it starts, so do not delete it.
 
 ## 2. Add it to your browser
@@ -22,14 +22,14 @@ The browser loads the extension from that folder every time it starts, so do not
 
 1. Type `chrome://extensions` in the address bar and press Enter.
 2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** and pick the `goodtechies-timer-0.1.0` folder (the one with
+3. Click **Load unpacked** and pick the `goodtechies-timer-0.1.1` folder (the one with
    `manifest.json` inside). You can also drag the zip file onto the page.
 
 **Edge**
 
 1. Type `edge://extensions` in the address bar and press Enter.
 2. Turn on **Developer mode** (left side).
-3. Click **Load unpacked** and pick the `goodtechies-timer-0.1.0` folder.
+3. Click **Load unpacked** and pick the `goodtechies-timer-0.1.1` folder.
 
 ## 3. The install warning, and what it means
 

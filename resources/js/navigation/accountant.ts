@@ -1,4 +1,4 @@
-import { CalendarOff, ChartPie, FileText, Gift, HandCoins, LayoutDashboard, Receipt, TrendingUp } from '@lucide/vue';
+import { CalendarOff, ChartPie, FileText, Gift, HandCoins, LayoutDashboard, PartyPopper, Receipt, TrendingUp } from '@lucide/vue';
 import type { NavGroup } from './types';
 
 export const accountantNav: NavGroup[] = [
@@ -69,6 +69,8 @@ export const accountantNav: NavGroup[] = [
             // surface, so this shell imports nothing from `Layouts/AdminLayout.vue` or
             // `Pages/Admin/` to get it.
             { label: 'My Leave', href: '/leave', icon: CalendarOff },
+            // December 2026 issue list: the company holiday calendar, read-only (`/holidays`).
+            { label: 'Holidays', href: '/holidays', icon: PartyPopper },
             // Phase 9, and the second half of the sentence above it: Part C §1 gives *every*
             // role "view own payslip", the Accountant included. It points at the SHARED
             // `/payslip`, which is where a fact about the person lives, and the page picks

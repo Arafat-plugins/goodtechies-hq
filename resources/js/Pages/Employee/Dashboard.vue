@@ -305,7 +305,7 @@ useLiveProps(['taskStats', 'timer', 'attendance', 'leave', 'recentActivity'], {
             -->
             <UpcomingMeetingsCard :meetings="upcomingMeetings" />
 
-            <UpcomingHolidaysCard :holidays="upcomingHolidays" />
+            <UpcomingHolidaysCard :holidays="upcomingHolidays" manage-href="/holidays" />
 
             <!--
                 "My Schedule" (Part D §3). It is the card that explains the hero above it: whether

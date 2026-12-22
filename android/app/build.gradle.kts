@@ -1,7 +1,9 @@
 import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
 }
 
 // Notifications inside the app (1.0.6): Firebase reads `app/google-services.json`, which comes from
@@ -28,8 +30,8 @@ android {
         minSdk = 23
         targetSdk = 35
         // Bump BOTH for every new APK (only needed when the shell itself changes — see README).
-        versionCode = 7
-        versionName = "1.0.6"
+        versionCode = 8
+        versionName = "1.0.7"
     }
 
     signingConfigs {
@@ -64,8 +66,16 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
 dependencies {
-    implementation("com.google.androidbrowserhelper:androidbrowserhelper:2.7.3")
+    // 1.0.7: the app's own WebView replaces the Chrome hand-off (androidbrowserhelper is gone).
+    // androidx.core: FileProvider for the camera photo, NotificationCompat, ContextCompat.
+    implementation("androidx.core:core-ktx:1.15.0")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
     testImplementation("junit:junit:4.13.2")

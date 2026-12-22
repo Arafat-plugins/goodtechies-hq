@@ -44,21 +44,43 @@ class HeartbeatController extends Controller
             ], 404);
         }
 
+        // December 2026 issue list, phase 2: the extension is alive whatever its batch says, so a
+        // closed goodERP tab must not stop this employee's timer (`TimerService::stopLeft`).
+        $this->timer->markExtensionAlive($employee);
+
+        $minutes = array_map(
+            fn (array $sample): Carbon => Carbon::parse((string) $sample['minute']),
+            $request->samples(),
+        );
+
         if (! $entry->isRunning()) {
-            return response()->json([
-                'error' => 'entry_not_running',
-                'message' => 'This timer is not running any more.',
-                'state' => $this->timerState($request, $employee),
-            ], 409);
+            // Stopped by the server for silence or a closed tab, and the extension proves it
+            // kept recording through it: the session carries on and the minutes count.
+            if (! $this->timer->resumeAfterSilence($entry, $minutes)) {
+                return $this->notRunning($request, $employee);
+            }
+        } elseif ($this->timer->stopIfSilentBefore($entry, $minutes)) {
+            // The batch starts after a silence longer than the timeout (the computer slept, or
+            // Chrome was closed): the entry ends at its last check-in, as the sweep would have.
+            return $this->notRunning($request, $employee);
         }
 
-        $this->timer->heartbeat($entry);
+        $this->timer->heartbeat($entry, $this->timer->checkInFor($minutes));
 
         $result = $this->activity->storeSamples($entry, $request->samples(), ActivityService::SOURCE_EXTENSION);
 
         $this->idle->apply($entry->fresh(), Carbon::now());
 
         return response()->json($this->timerState($request, $employee) + $result);
+    }
+
+    private function notRunning(Request $request, Employee $employee): JsonResponse
+    {
+        return response()->json([
+            'error' => 'entry_not_running',
+            'message' => 'This timer is not running any more.',
+            'state' => $this->timerState($request, $employee),
+        ], 409);
     }
 
     private function employee(Request $request): Employee

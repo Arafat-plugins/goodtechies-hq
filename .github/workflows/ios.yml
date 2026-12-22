@@ -1,0 +1,61 @@
+# goodERP for iPhone (December 2026). Apple builds iPhone apps only on a Mac, so this builds on
+# GitHub's macOS runner: tests the address rules, generates the Xcode project, builds an UNSIGNED
+# app and uploads goodERP-unsigned.ipa as the run's artifact. Signing happens when it is installed
+# (Sideloadly / AltStore with a free Apple ID, or Xcode / TestFlight with a paid account) — see
+# ios/README.md.
+#
+# Runs only on the public Arafat-plugins/goodtechies-hq repository, where macOS minutes are free;
+# a push to the private GoodTechies copy skips it.
+name: iOS app
+
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    if: github.repository == 'Arafat-plugins/goodtechies-hq'
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+        # bash -eo pipefail: a failed xcodebuild fails the step even through `| tail`.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test the address rules
+        run: swift test
+
+      - name: App icon (1024 px from the 512 px brand icon)
+        run: sips -z 1024 1024 icon-source-512.png --out goodERP/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build the app (unsigned)
+        run: |
+          xcodebuild -project goodERP.xcodeproj -target goodERP -configuration Release \
+            -sdk iphoneos SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -40
+          test -d build/Release-iphoneos/goodERP.app
+
+      - name: Package goodERP-unsigned.ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/goodERP.app Payload/
+          zip -qry goodERP-unsigned.ipa Payload
+          ls -l goodERP-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goodERP-ios-unsigned
+          path: ios/goodERP-unsigned.ipa
+          retention-days: 30

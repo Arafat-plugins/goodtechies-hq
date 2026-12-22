@@ -66,6 +66,10 @@ The web timer's `TimerState` (`BuildsTimerState`, `TimeEntryResource`) **plus** 
   "server_time": "2026-10-05T09:41:12+06:00",
   "running": { /* TimeEntryResource: id, client_uuid, task{id,name}, project, started_at, paused_at,
                  paused_seconds, elapsed_seconds, state: running|paused|stopped, … */ } | null,
+  // Added 22 Dec 2026 (issue list phase 2). Only while nothing runs: how the last session of the past
+  // 12 hours ended. `reason` is its flag sentence, null when the person stopped it; `by_server` is true
+  // for the silence / closed-tab stops (`TimerFlag::isServerStop`) — the extension says those out loud.
+  "last_stop": null | { "entry_id": 41, "task": "…", "ended_at": "…", "reason": "…" | null, "by_server": true },
   "today": { "date": "2026-10-05", "counted_seconds": 9120, "pending_seconds": 0, "target_seconds": 18000 },
   "heartbeat_seconds": 60,
   "heartbeat_timeout_minutes": 5,
@@ -150,6 +154,23 @@ Heartbeats queue in `chrome.storage.local` (`queue: Sample[]` per entry, oldest 
 one `heartbeat` call per entry on reconnect; the server's idempotency and ownership rules make a replay safe.
 A `409 entry_not_running` drops that entry's queue and the client adopts the returned `state`. The web
 timer's existing `/employee/time/replay` is untouched.
+
+**Since 22 Dec 2026 (December issue list, phase 2; extension 0.1.1):**
+
+- The client sends an entry's whole backlog in one tick, a batch of 120 after another (at most 12).
+- **Carrying on after silence.** When the batch is for an entry the SERVER stopped for silence or a closed tab
+  (`TimerFlag::isServerStop`), and its minutes form a chain — the first within `heartbeat_timeout_minutes` of
+  the stop, no two further apart than that — and the employee has started nothing since, the entry is
+  re-opened (`TimerService::resumeAfterSilence`), the flag is cleared and the batch is stored as usual: `200`
+  with the entry running. A stop the person made, a hole in the minutes (the computer slept) or a newer
+  session keeps the stop: `409`.
+- **A silence inside a running entry.** When the batch's first minute is `heartbeat_timeout_minutes` or more
+  after the entry's last check-in, the entry ends at that check-in, flagged, exactly as the sweep would have
+  ended it (`stopIfSilentBefore`): `409`.
+- **Check-in time.** A live tick checks in at now; a backlog checks in at the end of its last minute
+  (`checkInFor`), so the check-in never claims the outage itself.
+- **A closed tab.** Every heartbeat marks the extension alive for 150 s; while it is, closing the last
+  goodERP tab does not stop the timer (`stopLeft`). The extension's next heartbeat cancels the mark.
 
 ## 8. Retention and rollups
 

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <files-path path="twa_splash/" name="twa_splash" />
+    <!-- 1.0.7: a photo taken from the file picker's camera option (MainActivity.cameraIntent). -->
+    <cache-path name="camera" path="camera/" />
 </paths>

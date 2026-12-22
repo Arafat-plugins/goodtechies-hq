@@ -27,9 +27,12 @@ import { parseMediaMessage, parseCommand } from '../lib/messages.js';
 import { request, endpoints, originOf, needsPermission } from '../lib/api.js';
 import { read, write, DEFAULTS } from '../lib/storage.js';
 import { badgeFor } from '../lib/badge.js';
+import { stopNotice } from '../lib/stopNotice.js';
 
 const MINUTE = 60000;
 const IDLE_DETECTION_SECONDS = 60;
+/** The extension's queue holds at most 1440 minutes per entry: twelve batches of 120. */
+const MAX_BATCHES_PER_TICK = 12;
 const PROMPT_PAGE = 'prompt/prompt.html';
 
 // ---------------------------------------------------------------------------
@@ -142,8 +145,20 @@ async function applyState(s, data) {
         return;
     }
     const now = Date.now();
+    const before = s.state;
     s.state = data;
     s.state_at = now;
+
+    // December 2026 issue list, phase 2: a stop the server made by itself is said out loud.
+    const notice = stopNotice(before, data);
+    if (notice) {
+        await chrome.notifications.create('timer-stopped', {
+            type: 'basic',
+            iconUrl: 'icons/icon-128.png',
+            title: notice.title,
+            message: notice.message,
+        }).catch(() => {});
+    }
 
     if (!data.running || data.running.state !== 'running') {
         s.sites = applyEvent(s.sites, { type: 'stop' }, now);
@@ -271,40 +286,48 @@ async function tick() {
  * @returns {Promise<boolean>} true when the server answered 401.
  */
 async function flush(s) {
+    // December 2026 issue list, phase 2: an entry's whole backlog goes in one tick, oldest
+    // batch first. After an outage the server carries the session on batch by batch
+    // (`resumeAfterSilence`), and a backlog sent one batch a minute would lag behind it.
     for (const entryId of Object.keys(s.queue ?? {})) {
-        const { batch, rest } = take(s.queue, entryId, 120);
-        if (batch.length === 0) {
-            continue;
-        }
-        const res = afterApi(s, await api(s, 'POST', endpoints.heartbeat, {
-            time_entry_id: Number(entryId),
-            client_uuid: s.state?.running?.client_uuid,
-            samples: batch,
-        }));
+        for (let round = 0; round < MAX_BATCHES_PER_TICK; round++) {
+            const { batch, rest } = take(s.queue, entryId, 120);
+            if (batch.length === 0) {
+                break;
+            }
+            const res = afterApi(s, await api(s, 'POST', endpoints.heartbeat, {
+                time_entry_id: Number(entryId),
+                client_uuid: s.state?.running?.client_uuid,
+                samples: batch,
+            }));
 
-        if (res.ok) {
-            // Stored: keep only what was not in this batch, adopt the returned state.
-            s.queue = rest;
-            await applyState(s, res.data);
-        } else if (res.status === 409) {
-            // Entry no longer running: its samples can never be stored, adopt the returned state.
-            s.queue = drop(s.queue, entryId);
-            await applyState(s, res.data?.state);
-        } else if (res.status === 422 || res.status === 404) {
-            // 422: this batch is invalid, drop it (not retried every minute); 404: unknown entry, drop its whole queue.
-            s.queue = res.status === 404 ? drop(s.queue, entryId) : rest;
-            continue;
-        } else if (res.offline) {
-            // Keep the queue; it is replayed on the next tick.
-            return false;
-        } else if (res.status === 401) {
-            // token and device are cleared by afterApi; nothing else is kept.
-            s.queue = {};
-            s.sites = applyEvent(s.sites, { type: 'stop' }, Date.now());
-            return true;
-        } else {
-            // Any other refusal (429, 5xx, …): keep the queue unchanged and retry on the next tick.
-            continue;
+            if (res.ok) {
+                // Stored: keep only what was not in this batch, adopt the returned state.
+                s.queue = rest;
+                await applyState(s, res.data);
+                // A state that is not running has dropped this entry's queue: nothing left to send.
+                continue;
+            } else if (res.status === 409) {
+                // Entry no longer running: its samples can never be stored, adopt the returned state.
+                s.queue = drop(s.queue, entryId);
+                await applyState(s, res.data?.state);
+                break;
+            } else if (res.status === 422 || res.status === 404) {
+                // 422: this batch is invalid, drop it (not retried every minute); 404: unknown entry, drop its whole queue.
+                s.queue = res.status === 404 ? drop(s.queue, entryId) : rest;
+                continue;
+            } else if (res.offline) {
+                // Keep the queue; it is replayed on the next tick.
+                return false;
+            } else if (res.status === 401) {
+                // token and device are cleared by afterApi; nothing else is kept.
+                s.queue = {};
+                s.sites = applyEvent(s.sites, { type: 'stop' }, Date.now());
+                return true;
+            } else {
+                // Any other refusal (429, 5xx, …): keep the queue unchanged and retry on the next tick.
+                break;
+            }
         }
     }
     return false;

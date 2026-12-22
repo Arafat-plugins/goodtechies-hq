@@ -9,6 +9,7 @@ use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Services\SettingsService;
 use App\Services\TimerService;
+use App\Support\TimerFlag;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -56,6 +57,12 @@ trait BuildsTimerState
                 ? null
                 : (new TimeEntryResource($running))->resolve($request),
 
+            // December 2026 issue list, phase 2: with nothing running, how the last session of
+            // the past twelve hours ended — so the extension and the dashboard can SAY why a timer
+            // stopped instead of it just being off. `reason` is the entry's flag sentence, or null
+            // when the person stopped it themselves. Absent while something is running.
+            'last_stop' => $running === null ? $this->lastStop($employee) : null,
+
             'today' => [
                 'date' => $today->toDateString(),
                 // Banked, finished and approved. The running entry is NOT in here — the widget
@@ -100,6 +107,32 @@ trait BuildsTimerState
      *
      * @return list<array{id: int, title: string, project: string|null}>
      */
+    /**
+     * @return array{entry_id: int, task: string|null, ended_at: string, reason: string|null, by_server: bool}|null
+     */
+    private function lastStop(Employee $employee): ?array
+    {
+        $entry = TimeEntry::query()
+            ->where('employee_id', $employee->getKey())
+            ->whereNotNull('ended_at')
+            ->where('ended_at', '>=', Carbon::now()->subHours(12))
+            ->with('task:id,title')
+            ->orderByDesc('ended_at')
+            ->first();
+
+        if ($entry === null) {
+            return null;
+        }
+
+        return [
+            'entry_id' => (int) $entry->getKey(),
+            'task' => $entry->task?->title,
+            'ended_at' => $entry->ended_at->toIso8601String(),
+            'reason' => $entry->flag_reason,
+            'by_server' => TimerFlag::isServerStop($entry->flag_reason),
+        ];
+    }
+
     private function timeableTasks(Request $request): array
     {
         return Task::query()

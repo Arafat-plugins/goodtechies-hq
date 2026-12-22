@@ -1,0 +1,8 @@
+# Generated on the build Mac
+goodERP.xcodeproj/
+build/
+Payload/
+*.ipa
+.build/
+goodERP/Info.plist
+goodERP/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png

@@ -429,6 +429,15 @@ class TimerService
                 continue;
             }
 
+            // December 2026 issue list, phase 2: the timer extension is a client of its own. While
+            // it is still checking in, closing the last goodERP TAB is not the end of the session
+            // — the extension's next heartbeat (≤ 60 s) cancels the mark. Without this the mark
+            // won the race about half the time, because the grace is 30 s and the extension beats
+            // once a minute. If the extension has gone quiet too, the mark stands and stops it.
+            if ($this->extensionAlive($employeeId, $now)) {
+                continue;
+            }
+
             $entry = TimeEntry::query()->open()->where('employee_id', $employeeId)->first();
 
             // Started, or beaten, after the tab closed: another page is alive. The mark is spent.
@@ -443,6 +452,176 @@ class TimerService
         }
 
         return $stopped;
+    }
+
+    /* ======================================================= the extension's own liveness */
+
+    /** How long after its last heartbeat the timer extension still counts as alive. */
+    public const EXTENSION_ALIVE_SECONDS = 150;
+
+    public static function extensionAliveKey(int $employeeId): string
+    {
+        return "timer-extension-alive:{$employeeId}";
+    }
+
+    /** The paired extension just checked in for this employee (`Api/HeartbeatController`). */
+    public function markExtensionAlive(Employee $employee, ?Carbon $at = null): void
+    {
+        Cache::put(
+            self::extensionAliveKey((int) $employee->getKey()),
+            ($at ?? Carbon::now())->toIso8601String(),
+            self::EXTENSION_ALIVE_SECONDS,
+        );
+    }
+
+    private function extensionAlive(int $employeeId, Carbon $now): bool
+    {
+        $raw = Cache::get(self::extensionAliveKey($employeeId));
+
+        if (! is_string($raw)) {
+            return false;
+        }
+
+        return Carbon::parse($raw)->addSeconds(self::EXTENSION_ALIVE_SECONDS)->greaterThan($now);
+    }
+
+    /**
+     * December 2026 issue list, phase 2 (*"remote user er extension timer naki majhe majhe off
+     * hoye jay"*): undo a stop the SERVER made only because it stopped hearing from the
+     * extension, when the extension reconnects with minutes that prove it kept recording.
+     *
+     * The extension queues one sample per minute while it believes the timer runs, offline
+     * included, and sends the queue when the network is back. Until now the server had already
+     * stopped the entry at its last check-in (rule 1, or the closed-tab rule), answered 409, and
+     * the extension threw the queue away — so a power cut or a dropped connection both stopped
+     * the timer AND lost the minutes worked through it.
+     *
+     * The entry is re-opened only when ALL of these hold — otherwise the stop stands:
+     * - it was stopped by the server for silence or a closed tab (`TimerFlag::isServerStop`),
+     *   never by the person;
+     * - the employee has no other open entry and has started none since;
+     * - the batch's minutes form a chain: the first is within the silence timeout of the stop,
+     *   and no two consecutive minutes are further apart than the timeout. A laptop that SLEPT
+     *   leaves a hole longer than that, and a hole is not work.
+     *
+     * Re-opened, the entry runs again with its check-in at the end of the last proven minute;
+     * the caller stores the samples and checks it in as usual. The flag goes, because the stop
+     * it described did not stand.
+     *
+     * @param  list<Carbon>  $minutes  the batch's sample minutes (start of each minute)
+     */
+    public function resumeAfterSilence(TimeEntry $entry, array $minutes): bool
+    {
+        if (! $entry->isStopped() || ! TimerFlag::isServerStop($entry->flag_reason) || $minutes === []) {
+            return false;
+        }
+
+        $timeout = $this->heartbeatTimeoutMinutes() * 60;
+
+        $minutes = array_map(fn (Carbon $m): Carbon => $this->notInTheFuture($m), $minutes);
+        usort($minutes, fn (Carbon $a, Carbon $b): int => $a <=> $b);
+
+        // The chain must start where the server lost the entry: no later than the timeout after
+        // its end, and not entirely before it (that would be minutes it already has).
+        $first = $minutes[0];
+        $last = $minutes[count($minutes) - 1]->copy()->addMinute();
+
+        if ($first->greaterThan($entry->ended_at->copy()->addSeconds($timeout)) || $last->lessThanOrEqualTo($entry->ended_at)) {
+            return false;
+        }
+
+        for ($i = 1, $n = count($minutes); $i < $n; $i++) {
+            if ($minutes[$i - 1]->diffInSeconds($minutes[$i]) > $timeout) {
+                return false;
+            }
+        }
+
+        return DB::transaction(function () use ($entry, $last): bool {
+            $fresh = TimeEntry::query()->whereKey($entry->getKey())->lockForUpdate()->first();
+
+            if ($fresh === null || ! $fresh->isStopped() || ! TimerFlag::isServerStop($fresh->flag_reason)) {
+                return false;
+            }
+
+            $employeeId = (int) $fresh->employee_id;
+
+            $newer = TimeEntry::query()
+                ->where('employee_id', $employeeId)
+                ->whereKeyNot($fresh->getKey())
+                ->where(fn (Builder $q) => $q->whereNull('ended_at')->orWhere('started_at', '>', $fresh->started_at))
+                ->exists();
+
+            if ($newer) {
+                return false;
+            }
+
+            $fresh->forceFill([
+                'ended_at' => null,
+                'paused_at' => null,
+                'duration_seconds' => null,
+                'approved_at' => null,
+                'flagged_at' => null,
+                'flag_reason' => null,
+                'last_heartbeat_at' => $this->notInTheFuture($last),
+            ])->save();
+
+            $entry->setRawAttributes($fresh->getAttributes(), true);
+
+            $this->refreshTaskTotal((int) $fresh->task_id);
+            $this->announce($fresh, everyViewer: true);
+
+            return true;
+        });
+    }
+
+    /**
+     * December 2026 issue list, phase 2: the extension's batch, held against the entry's last
+     * check-in. When the first minute of the batch comes LATER than the silence timeout after
+     * the last check-in, the computer was asleep or Chrome was closed in between — the same
+     * silence rule 1 would have stopped the entry for had the sweep run in time. So the entry
+     * ends at its last check-in, flagged, exactly as the sweep would have ended it, instead of
+     * the hole being counted as work.
+     *
+     * @param  list<Carbon>  $minutes
+     */
+    public function stopIfSilentBefore(TimeEntry $entry, array $minutes): bool
+    {
+        if (! $entry->isRunning() || $minutes === []) {
+            return false;
+        }
+
+        $first = min(array_map(fn (Carbon $m): Carbon => $this->notInTheFuture($m), $minutes));
+
+        if (! $this->isAbandonedAt($entry, $first)) {
+            return false;
+        }
+
+        $at = $this->lastSignOfLife($entry);
+
+        $this->stop($entry, $at, TimerFlag::heartbeatTimeout($this->heartbeatTimeoutMinutes(), $at->format('g:i a')));
+
+        return true;
+    }
+
+    /**
+     * When an extension batch proves the client was alive: now, for a live tick (its minute
+     * ended within the last two minutes); otherwise the end of the batch's last minute. A live tick's minute ends about now; a backlog sent after an outage
+     * ends where the backlog ends, so the check-in does not claim the outage itself.
+     *
+     * @param  list<Carbon>  $minutes
+     */
+    public function checkInFor(array $minutes): Carbon
+    {
+        $now = Carbon::now();
+
+        if ($minutes === []) {
+            return $now;
+        }
+
+        $end = max(array_map(fn (Carbon $m): Carbon => $this->notInTheFuture($m), $minutes))->copy()->addMinute();
+
+        // A live tick's minute ended moments ago: that is now. Anything older is a backlog.
+        return $end->greaterThanOrEqualTo($now->copy()->subMinutes(2)) ? $now : $end;
     }
 
     /* ================================================================= offline replay */

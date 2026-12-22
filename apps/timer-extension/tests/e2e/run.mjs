@@ -210,7 +210,7 @@ async function main() {
                 Authorization: 'Bearer ' + token,
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
-                'X-Timer-Client': 'extension/0.1.0',
+                'X-Timer-Client': 'extension/0.1.1',
             },
             body: b === undefined ? undefined : JSON.stringify(b),
         });

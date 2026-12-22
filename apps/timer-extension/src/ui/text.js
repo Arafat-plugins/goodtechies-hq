@@ -7,7 +7,7 @@ export const TEXT = Object.freeze({
     // Product
     APP_NAME: 'goodERP Timer',
     VERSION_LABEL: 'Version',
-    VERSION: '0.1.0',
+    VERSION: '0.1.1',
 
     // Disclosure (options page)
     DISCLOSURE_HEADING: 'What this extension records',
@@ -38,6 +38,13 @@ export const TEXT = Object.freeze({
     START: 'Start',
     PAUSE: 'Pause',
     RESUME: 'Resume',
+
+    // A stop the server made (December 2026 issue list, phase 2). TASK_NAME, HH:MM and
+    // N_MINUTES are replaced at runtime (lib/stopNotice.js).
+    STOPPED_TITLE: 'Your goodERP timer stopped',
+    STOPPED_MESSAGE: 'TASK_NAME stopped at HH:MM: goodERP heard nothing from this browser for N_MINUTES minutes (the computer slept, went offline, or Chrome was closed). Start it again when you are back.',
+    STOPPED_TASK_FALLBACK: 'Your timer',
+    STOPPED_LINE: 'Your last timer stopped by itself at HH:MM: goodERP heard nothing from this browser for N_MINUTES minutes.',
     STOP: 'Stop',
     STATUS_RUNNING: 'Running',
     STATUS_PAUSED: 'Paused',
@@ -83,7 +90,7 @@ export const TEXT = Object.freeze({
     INSTALL_HEADING: 'Install in short',
     INSTALL_STEPS: Object.freeze([
         'Open chrome://extensions (or edge://extensions in Edge) and turn on Developer mode.',
-        'Choose Load unpacked and pick the goodtechies-timer-0.1.0 folder.',
+        'Choose Load unpacked and pick the goodtechies-timer-0.1.1 folder.',
         'In goodERP, open Profile → Connect timer extension and copy the 8-character code.',
         'Click the extension icon, paste the code and press Connect.',
         'Pin the icon so the timer is always one click away.',

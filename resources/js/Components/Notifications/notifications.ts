@@ -6,7 +6,9 @@ import { isViewingConversation, pingInbox } from '@/Components/Realtime/shell';
 import { listenPrivate, realtimeConnection, realtimeMode, realtimeReconnects } from '@/echo';
 import { backoff, fetchWithTimeout, onReconnect } from '@/lib/net';
 import { isSessionLive, reportResponse, sessionState } from '@/lib/session';
+import { readUnreadNow, startBackgroundUnread } from '@/Components/Realtime/background';
 import { bindChimeUser, noteUnread } from '@/lib/sound';
+import { setTitleCount } from '@/lib/tabTitle';
 
 /**
  * The notification payloads, the endpoints that serve them, and the one poll behind the bell.
@@ -378,6 +380,23 @@ function apply(payload: NotificationRecent): void {
     noteUnread('bell', Math.max(0, payload.unread_count - onScreenUnread(payload.notifications)));
 }
 
+/**
+ * A background tab's read of the bell count (`Realtime/background.ts`). The rows are left as
+ * they were — the popover is not open in a hidden tab — and come back with the next visible read.
+ * Nothing on screen there, so nothing is left out of the count the chime compares.
+ */
+function adoptBackgroundBell(count: number): void {
+    if (status.value === 'denied') {
+        return;
+    }
+
+    unreadCount.value = count;
+    noteUnread('bell', count);
+}
+
+// December 2026 issue list: the tab title carries the bell's count too, like Facebook's.
+watch(unreadCount, (count) => setTitleCount('bell', count), { immediate: true });
+
 /** The conversation a row deep-links to (`/messages?conversation=<id>`), or `null`. */
 export function conversationOfLink(link: string | null): number | null {
     if (link === null) {
@@ -571,7 +590,9 @@ export function useNotificationBell(): {
             unsubscribe = listenPrivate(`notifications.${userId}`, {
                 'feed.changed': (payload: never) => apply(payload as NotificationRecent),
                 // The inbox doorbell (decision 12-78): ids only, so it just asks the server again.
-                'inbox.message': () => pingInbox(),
+                // In a background tab it asks for the counts only (December 2026 issue list) —
+                // the sound and the tab title move now, and the screens catch up on return.
+                'inbox.message': () => (pageVisible() ? pingInbox() : void readUnreadNow()),
             });
         }
 
@@ -579,6 +600,9 @@ export function useNotificationBell(): {
             void read();
             startPolling();
         }
+
+        // December 2026 issue list: a background tab keeps the counts moving (`GET /live/unread`).
+        startBackgroundUnread(adoptBackgroundBell);
     }
 
     // The socket coming up puts the poll away; the socket going down brings it back, in the

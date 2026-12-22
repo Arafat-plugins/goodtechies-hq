@@ -88,8 +88,8 @@ function save(): void {
             <div v-if="state !== 'checking'" class="flex min-w-0 flex-col gap-2">
                 <p v-if="!configured" class="text-sm text-muted-foreground">Notifications aren't set up on the server yet.</p>
                 <p v-else-if="state === 'unsupported' && webView" class="text-sm text-muted-foreground">
-                    goodERP is running in its backup browser because Chrome couldn't open it on this phone, and the backup
-                    browser can't show notifications. Install or update Google Chrome, then close and reopen the goodERP app.
+                    In the goodERP app, notifications come from the app itself — nothing to turn on here. If they don't
+                    appear, allow them in Android's Settings → Apps → goodERP → Notifications.
                 </p>
                 <p v-else-if="state === 'unsupported'" class="text-sm text-muted-foreground">
                     This browser can't show notifications. On Android, use the goodERP app or Chrome.

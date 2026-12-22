@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The in-app WebView screen (used when Chrome is not available). -->
-    <style name="Theme.GoodErp.WebView" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+    <!-- The app's one screen (MainActivity). Android 9 and older: light, as before 1.0.5. -->
+    <style name="Theme.GoodErp.WebView" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bar</item>
+    </style>
 </resources>

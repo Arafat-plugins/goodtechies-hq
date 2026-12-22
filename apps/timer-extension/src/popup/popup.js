@@ -3,6 +3,7 @@
 import { TEXT } from '../ui/text.js';
 import { send, every, fmt } from '../ui/client.js';
 import { needsPermission, originOf } from '../lib/api.js';
+import { stopLine } from '../lib/stopNotice.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -140,6 +141,11 @@ function render() {
             formFilled = true;
         }
     }
+
+    // December 2026 issue list, phase 2: after a stop the server made, say why above the picker.
+    const line = m === 'idle' ? stopLine(view.state) : null;
+    $('stop-line').textContent = line ?? '';
+    $('stop-line').hidden = line === null;
 
     if (m !== 'idle') {
         tasksLoaded = false;

@@ -18,8 +18,9 @@ export function pushSupported(): boolean {
 }
 
 /**
- * Whether this page runs in the Android app's own WebView — the backup the app opens when
- * Chrome cannot take over. WebView has no push service, so notifications need Chrome mode.
+ * Whether this page runs in the Android app's own WebView — since app 1.0.7 (December 2026)
+ * always; before it, only when Chrome could not take over. WebView has no Web Push: the app's own
+ * notifications come through Firebase instead (`AppPushService`, `RememberAppPushToken`).
  */
 export function inAppWebView(): boolean {
     return typeof navigator !== 'undefined' && /; wv\)/.test(navigator.userAgent);

@@ -6,7 +6,7 @@
 // `fetchImpl` is injected so tests can pass a fake.
 
 /** Sent on every request so the server can tell which client spoke. */
-export const CLIENT_HEADER = 'extension/0.1.0';
+export const CLIENT_HEADER = 'extension/0.1.1';
 
 /** The §2 routes. */
 export const endpoints = Object.freeze({

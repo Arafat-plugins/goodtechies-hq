@@ -1434,6 +1434,11 @@ function permissionMatrix(): array
         // cell; it is asserted in tests/Feature/Search/SearchScopingTest.php, including that a
         // term matching only a restricted record answers `total: 0` rather than a refusal.
         ['GET', 'search', $everyone(200)],
+        // December 2026 issue list: the holiday calendar, read-only, for every role. An Admin is
+        // sent to the screen that can edit it.
+        ['GET', 'holidays', ['guest' => '302 /login', 'ADMIN' => '302 /admin/holidays', 'MANAGER' => 200, 'EMPLOYEE' => 200, 'REMOTE_EMPLOYEE' => 200, 'ACCOUNTANT' => 200]],
+        // December 2026 issue list: the background tab's unread counts. Every role reads its own.
+        ['GET', 'live/unread', $everyone(200)],
         // The presence heartbeat (12-79): every signed-in person has a last-seen time.
         ['POST', 'presence/heartbeat', $everyone(204)],
 

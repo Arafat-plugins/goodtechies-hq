@@ -6,6 +6,7 @@ import { liveReload } from '@/Components/Realtime/reload';
 import type { AnnouncementBanner, ConversationSummary } from '@/Components/Messages/messages';
 import { xsrfToken } from '@/Components/Messages/messages';
 import { bindChimeUser, noteUnread, rebaseUnread } from '@/lib/sound';
+import { setTitleCount } from '@/lib/tabTitle';
 
 /**
  * The shell's own live state: the announcement banner, app-wide, and the Messages nav row's
@@ -114,6 +115,21 @@ const shownUnread = computed(() => {
 
     return Math.max(0, unreadMessages.value - own);
 });
+
+// December 2026 issue list: the tab title carries the same count the Messages badge shows.
+watch(shownUnread, (count) => setTitleCount('messages', count), { immediate: true });
+
+/**
+ * A background tab's read (`Realtime/background.ts`, `GET /live/unread`): the counts only — the
+ * banner is left as it was, and comes back with the next visible read.
+ */
+export function adoptBackgroundInbox(total: number, byConversation: Record<string, number>): void {
+    unreadMessages.value = total;
+    unreadByConversation.value = { ...byConversation };
+    loaded.value = true;
+
+    noteUnread('messages', shownUnread.value);
+}
 
 /** Take whatever a response carried. Called from the watcher below and from nowhere else. */
 function adopt(payload: ShellLive): void {

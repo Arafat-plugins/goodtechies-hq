@@ -43,7 +43,7 @@ function tileParts(date: string): { day: string; month: string } {
 withDefaults(
     defineProps<{
         holidays: Holiday[];
-        /** Where "See all" goes, when the viewer has a screen to go to. Omit on the employee shell. */
+        /** Where "See all" goes: `/admin/holidays` for an Admin, the read-only `/holidays` for everybody else. */
         manageHref?: string | null;
     }>(),
     { manageHref: null },

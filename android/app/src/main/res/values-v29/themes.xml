@@ -7,5 +7,6 @@
     <style name="Theme.GoodErp.WebView" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/bar_background</item>
     </style>
 </resources>

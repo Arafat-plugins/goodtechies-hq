@@ -172,7 +172,7 @@ function disconnect(): void {
             <div class="flex min-w-0 flex-col gap-2">
                 <p class="text-sm font-medium">Install it in Chrome or Edge</p>
                 <ol class="flex list-decimal flex-col gap-1 pl-5 text-sm">
-                    <li>Download <span class="font-medium break-all">goodtechies-timer-0.1.0.zip</span> from your administrator and unzip it.</li>
+                    <li>Download <span class="font-medium break-all">goodtechies-timer-0.1.1.zip</span> from your administrator and unzip it.</li>
                     <li>Open <span class="font-medium">chrome://extensions</span> in Chrome or <span class="font-medium">edge://extensions</span> in Edge.</li>
                     <li>Turn on Developer mode.</li>
                     <li>Click Load unpacked and choose the unpacked folder.</li>

@@ -8,6 +8,7 @@ use App\Http\Controllers\Shared\FileDownloadController;
 use App\Http\Controllers\Shared\FinanceCategoryController;
 use App\Http\Controllers\Shared\FinanceReportController;
 use App\Http\Controllers\Shared\GroupController;
+use App\Http\Controllers\Shared\HolidayController;
 use App\Http\Controllers\Shared\IncomeController;
 use App\Http\Controllers\Shared\LeaveController;
 use App\Http\Controllers\Shared\MeetingController;
@@ -30,6 +31,7 @@ use App\Http\Controllers\Shared\SalaryController;
 use App\Http\Controllers\Shared\SearchController;
 use App\Http\Controllers\Shared\TaskTimerController;
 use App\Http\Controllers\Shared\TeamController;
+use App\Http\Controllers\Shared\UnreadController;
 use App\Models\Notification;
 use App\Support\Permission;
 use Illuminate\Support\Facades\Route;
@@ -271,6 +273,18 @@ Route::middleware(['auth', 'active', 'two-factor', 'throttle:authenticated'])->g
     Route::get('/team', [TeamController::class, 'index'])
         ->middleware('can:'.Permission::MessagesUse->value)
         ->name('team.index');
+
+    // The company holiday calendar, read-only (December 2026 issue list, phase 1). Every
+    // signed-in role may read it — a holiday is the same fact for everybody (`HolidayPolicy`) —
+    // so there is no `can:` here. Writing stays at `/admin/holidays`; an Admin who opens this
+    // URL is redirected there.
+    Route::get('/holidays', [HolidayController::class, 'index'])->name('holidays.index');
+
+    // The two unread counts as JSON, for a goodERP tab in the background (December 2026 issue
+    // list, phase 1): the chime and the "(3) goodERP" tab title keep moving while somebody is in
+    // another tab. Read-only — it marks nothing read. Every signed-in role: an Accountant's
+    // inbox is empty, so their message count is 0, the same as the shell's.
+    Route::get('/live/unread', [UnreadController::class, 'show'])->name('live.unread');
 
     // Somebody's attendance, and the clock (master prompt Part D §8, Phase 4). Shared rather
     // than one set per surface for the reason the notification routes above are: BOTH Admins

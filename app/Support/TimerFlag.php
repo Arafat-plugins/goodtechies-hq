@@ -36,6 +36,24 @@ final class TimerFlag
      * The last goodERP tab was closed while the timer ran: the entry ends at
      * the moment the tab went, not when the sweep noticed.
      */
+    /**
+     * December 2026 issue list, phase 2: was this entry ended by the SERVER because it stopped
+     * hearing from the client — the silence rule, the closed-tab rule, or a reconnect that
+     * extended one of those? Only those stops may be undone when the extension reconnects and
+     * proves it kept recording (`TimerService::resumeAfterSilence`). A stop the person pressed
+     * carries no flag and is never undone.
+     */
+    public static function isServerStop(?string $reason): bool
+    {
+        if ($reason === null) {
+            return false;
+        }
+
+        return str_starts_with($reason, 'Stopped automatically: the timer stopped checking in')
+            || str_starts_with($reason, 'Stopped: the last goodERP tab was closed')
+            || str_starts_with($reason, 'Stopped automatically when the timer stopped checking in');
+    }
+
     public static function tabClosed(string $closedAt): string
     {
         return sprintf('Stopped: the last goodERP tab was closed at %s.', $closedAt);
