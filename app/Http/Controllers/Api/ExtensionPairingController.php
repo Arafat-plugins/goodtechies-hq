@@ -28,6 +28,7 @@ class ExtensionPairingController extends Controller
             (string) $request->validated('code'),
             (string) $request->validated('device_name'),
             (string) $request->validated('install_uuid'),
+            $request->validated('client') === 'desktop' ? 'desktop' : 'extension',
         );
 
         if ($result === null) {

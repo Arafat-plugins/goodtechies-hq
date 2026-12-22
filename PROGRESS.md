@@ -1551,7 +1551,7 @@ Asked for by the client after the VPS launch: *"need an android app for this …
   - Tests: `tests/Feature/Push` (19).
 - **Deploy:** `deploy/deploy.sh` now runs `php artisan push:vapid --write`, which creates the VAPID keys once and never replaces them. The release adds a migration.
 
-## Post-launch — December 2026 issue list (planned 22 Dec 2026; phases 1 and 2 built)
+## Post-launch — December 2026 issue list (planned 22 Dec 2026; phases 1–4 built, phase 5 waiting on GitHub's Mac)
 
 The client's list of 21–22 Dec 2026, investigated in code and planned in four phases. Each phase
 starts only on the client's go.
@@ -1561,7 +1561,7 @@ starts only on the client's go.
 | 1 | **Holidays for employees** + **instant sound and "(3) goodERP" title count in a background tab** | Holidays exist only at `/admin/holidays` (`HolidayPolicy::viewAny` already allows any active user). A hidden tab stops every refresh by design (`useLiveRefresh` → `deliver()` returns while hidden; bell and shell poll only while visible), so the chime waits for the tab to come back. First check the live site's socket is actually connected | ✅ built 22 Dec 2026 — see below |
 | 2 | **Remote timer stops by itself** | Decision 12-80: closing the last goodERP tab stops every open entry after `LEAVING_GRACE_SECONDS` = 30 s unless a heartbeat lands after the mark — the extension beats once a minute, so it loses roughly half the time. Also the 5-min heartbeat timeout (sleep, network) and the 5-min idle auto-pause. First read the live flags (`TimerFlag` reasons) to see which one fires | ✅ built 22 Dec 2026 — see below |
 | 3 | **Android: voice and media cannot be sent** → a Kotlin WebView shell (mic, camera, file chooser, downloads, existing FCM push), APK 1.0.7 | Very likely the phones run `WebViewFallbackActivity` (Chrome did not take over within 8 s): it has no file chooser and no microphone permission, and the manifest has no `RECORD_AUDIO`. Not yet confirmed on a phone. A full native rewrite was advised against (every screen twice) | ✅ APK 1.0.7 built 22 Dec 2026 — see below |
-| 4 | **Windows timer app** for remote staff, naming the program in front instead of "Outside Chrome" | A Chrome extension cannot see other programs. Decision 13-01: C# / .NET tray app on the existing extension API; screenshots stay off | not started |
+| 4 | **Windows timer app** for remote staff, naming the program in front instead of "Outside Chrome" | A Chrome extension cannot see other programs. Decision 13-01: C# / .NET tray app on the existing extension API; screenshots stay off | ✅ built 22 Dec 2026 — see below |
 | 5 | **iPhone app** (asked 22 Dec 2026) | No Mac on this PC; the client wants a native app for the team's own iPhones, no App Store (decision 13-02) | 🔄 code + cloud build written 22 Dec 2026 — first build needs a push |
 
 ### Phase 1 — built 22 Dec 2026 ✅
@@ -1632,6 +1632,59 @@ causes it covers are the three ways the server ends a remote session on its own.
   the space in "Ideapad 5"), then `gradlew.bat assembleRelease`.
 - **APK:** `Claude outputs/goodERP-1.0.7.apk` (2.6 MB, versionCode 8), signed with `android/keystore/`; its SHA-256
   matches `public/.well-known/assetlinks.json`. Not yet tried on a real phone.
+- **1.0.8 (22 Dec 2026), first report from a real phone:** after allowing the microphone, recording said "the microphone
+  is being used by another app" with nothing else open. That sentence is `voice.ts`'s text for `NotReadableError`;
+  in an app's own WebView the cause is the missing `MODIFY_AUDIO_SETTINGS` permission (the WebView sets the audio
+  mode before it records). Declared (a normal permission, no prompt), asserted in `MainActivityTest`; tests 16/16;
+  `Claude outputs/goodERP-1.0.8.apk` (versionCode 9, same key).
+
+### Phase 4 — Windows timer app, built 22 Dec 2026 ✅ (decision 13-01)
+
+- **`apps/windows-timer/`**: a tray app in C# 5 for the .NET Framework 4.8 every Windows 10/11 PC has —
+  `build.cmd` compiles it with the Framework's own `csc.exe`, so nothing is installed to build or to run it.
+  `dist\goodERP-Timer.exe` is 83 KB, runs as the user, starts with Windows, pairs with the extension's code.
+  Each minute while the timer runs: the program in front (name only), input, speaker level, microphone in use →
+  one sample with `programs`, queued in `%APPDATA%\goodERP Timer\` (token DPAPI-encrypted), sent with `client: desktop`.
+  Idle question (four buttons, or Resume/Stop after the server's auto-pause), "I'm in a meeting", a notification for
+  a stop the server made. Never titles, files, keystrokes or screenshots.
+- **Server:** migration `2026_12_22_0001_desktop_timer_programs` (table `activity_programs`; `desktop` allowed as
+  sample source, entry activity source and device kind) — **restart `start-hq.bat` / deploy runs it**.
+  `HeartbeatRequest` takes `client` and `programs` (the name pattern refuses `\ / :`); `ActivityService` keeps the
+  busier state of a minute and both clients' breakdowns; `activity.desktop_alive` in the state (the extension then
+  skips its idle prompt); `programsFor()` + a **Programs** table on Remote activity / My activity; prune covers it.
+  Profile's timer card tells remote staff about the app. Contract: `docs/extension-api.md` §5a.
+- **Proof:** `tests/Feature/Extension/DesktopAppTest.php` (12; Extension folder 86/86, Employee 75/75); the app's
+  `tests/SelfTest.cs` (55, run by every build); `tests/Probe.cs` on this PC against the local server: read "Google
+  Chrome" in front and the idle seconds, paired as a desktop device, started a timer, sent a minute → stored
+  "Microsoft Word 40 s, Google Chrome 20 s" with source `desktop`, stopped, disconnected (device revoked). The exe
+  starts and opens its Connect window (30 MB). Not yet run for a whole day on a remote PC.
+- **Modern window (22 Dec 2026, client: *"windows tracker should be modern interface"*):** WPF layouts in
+  `assets/*.xaml`, loaded at run time (still only `csc.exe` to build): Connect, Start (project → task), a large live
+  clock with Pause/Stop and "Switch to another task", Today (tracked of target, left today, progress bar), **Right now**
+  (exactly what this minute records), meeting / start-with-Windows switches; idle question as a modern dialog; light or
+  dark with Windows, goodERP orange; opens next to the clock, scrolls on a short screen; a second start brings the window
+  forward; crashes go to `%APPDATA%\goodERP Timer\error.log`. Screenshots taken on this PC against the local server
+  (Connect, running clock with Today and Right now, the idle dialog after a real 5-minute idle); the test pairing removed.
+- **Hand out:** `Claude outputs/goodERP-Timer.exe` + `goodERP-Timer-INSTALL.md`, and the re-packed extension
+  `goodtechies-timer-0.1.1.zip` (it now leaves the idle question to the app). Not code-signed: SmartScreen asks once.
+
+### Message composer on phones — 22 Dec 2026 ✅ (client report from the Android app)
+
+*"while record the send button is not work"*, *"i cant record by hold the button"*, *"very low spaces in mobile …
+should be remove mention button . only by using @ then will be show persons list"*. Web change only — reaches the
+Android app, the iPhone app and browsers with the next deploy, no new APK:
+
+- **Send works while recording:** Send / Enter stops the recording and sends it (`VoiceRecorder.finish()`, `post()`).
+- **Hold to record, let go to send** (Telegram/WhatsApp); under a second is discarded; a tap still latches. The mic
+  button is `touch-none select-none`, no long-press menu — Android used to cancel the touch mid-hold
+  (`pointercancel` → the recording was thrown away). A first press that opens the permission question latches.
+- **One round button:** the mic while the box is empty, Send as soon as there is text or a file (both layouts).
+- **@ button removed; typing @ lists the people** who can read the thread (filtered as you type, ↑/↓, Enter/Tab,
+  Esc, tap); inserts through the same `mentions.insert`, so the server's `mentions[]` are unchanged.
+- **Emoji button hidden below `sm`** (phone keyboards have emoji); kept on computers.
+- Checked at 375 px in the browser: empty = [attach][text][mic]; "@sha" → "@Shahadat Hossain" → inserted, list
+  closed, caret kept, mic → Send; at 1024 px Attach / Emoji / Record. `vue-tsc` clean, `npm run test:js` 130/130.
+  Recording itself not exercised here (no microphone in the test browser) — try it on the phone.
 
 ### Phase 5 — iPhone app, code written 22 Dec 2026 🔄 (decision 13-02)
 

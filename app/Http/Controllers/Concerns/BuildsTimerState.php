@@ -94,6 +94,9 @@ trait BuildsTimerState
                 ],
                 'last_sample_minute' => $lastSample?->minute_at?->toIso8601String(),
                 'last_sample_source' => $lastSample?->source,
+                // December 2026 issue list, phase 4: the Windows timer app is running for this person,
+                // so the extension leaves the idle prompt to it.
+                'desktop_alive' => $timer->desktopAlive($employee),
             ],
         ];
     }

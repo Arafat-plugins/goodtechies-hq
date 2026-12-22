@@ -60,7 +60,7 @@ it('deletes rows older than 90 days, keeps newer ones and leaves the rollup alon
     EXT_PRUNE_minute($this->entry, $recent);
 
     $this->artisan('hq:prune-activity')
-        ->expectsOutput('Pruned 1 activity samples and 1 activity sites.')
+        ->expectsOutput('Pruned 1 activity samples, 1 activity sites and 0 activity programs.')
         ->assertSuccessful();
 
     expect(ActivitySample::query()->pluck('minute_at')->map->toDateString()->all())->toBe([$recent->toDateString()])

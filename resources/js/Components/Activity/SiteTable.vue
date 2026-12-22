@@ -13,6 +13,8 @@ defineProps<{
     sites: ActivitySite[];
     /** Polish 031: how many websites were left out for being under the minimum. */
     hidden?: { count: number; seconds: number; min_minutes: number };
+    /** December 2026 issue list, phase 4: the Windows app's Programs table is on the page. */
+    programsShown?: boolean;
 }>();
 
 const KIND_WORDS: Record<Exclude<ActivitySiteKind, 'site'>, string> = {
@@ -61,7 +63,10 @@ const headClass = 'text-xs uppercase text-muted-foreground';
                     {{ hidden.count }} {{ hidden.count === 1 ? 'website' : 'websites' }} under {{ hidden.min_minutes }} minutes not shown
                     ({{ formatDuration(hidden.seconds) }} in all).
                 </p>
-                <p v-if="sites.some((site) => site.kind === 'other_app')">
+                <p v-if="programsShown && sites.some((site) => site.kind === 'other_app')">
+                    “Outside Chrome” is time another program was in front — the Programs table above names them.
+                </p>
+                <p v-else-if="sites.some((site) => site.kind === 'other_app')">
                     “Outside Chrome” is time the computer was in use but Chrome was not the window in front — another
                     program was. The timer extension lives inside Chrome, so it cannot see which program that was.
                 </p>

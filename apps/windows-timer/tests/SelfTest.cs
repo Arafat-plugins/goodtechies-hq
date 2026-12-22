@@ -1,0 +1,120 @@
+// SelfTest.cs — the app's rules (src/Logic.cs), checked without Windows calls. Built and run by
+// build.cmd before the app itself; a failure stops the build.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GoodErpTimer;
+
+internal static class SelfTest
+{
+    private static int failures;
+    private static int passes;
+
+    private static void Check(bool ok, string what)
+    {
+        if (ok)
+        {
+            passes++;
+        }
+        else
+        {
+            failures++;
+            Console.WriteLine("FAIL " + what);
+        }
+    }
+
+    private static void Equal(object expected, object actual, string what)
+    {
+        Check(Equals(expected, actual), what + " (expected " + expected + ", got " + actual + ")");
+    }
+
+    private static int Main()
+    {
+        // ---- program names: what may leave the PC
+        Equal("Google Chrome", ProgramNames.For("chrome", "Google Chrome"), "known name");
+        Equal("Microsoft Word", ProgramNames.For("WINWORD", ""), "known name, any case");
+        Equal("Adobe Photoshop 2025", ProgramNames.For("Photoshop2025", "Adobe Photoshop 2025"), "file description");
+        Equal("someapp", ProgramNames.For("someapp", null), "process name when there is no description");
+        Equal("C Program Files Secret app", ProgramNames.Sanitize("C:\\Program Files\\Secret\\app.exe"), "a path loses its separators");
+        Equal("Inbox salary review", ProgramNames.Sanitize("Inbox: salary review"), "no colon");
+        Equal("app", ProgramNames.Sanitize("app.exe"), ".exe dropped");
+        Equal("", ProgramNames.Sanitize("   "), "blank");
+        Equal("", ProgramNames.Sanitize("\\\\:"), "nothing left");
+        Equal(80, ProgramNames.Sanitize(new string('a', 200)).Length, "80 characters at most");
+        Equal("Zoom", ProgramNames.Sanitize("-- Zoom"), "starts with a letter or digit");
+        Equal("Café Notes", ProgramNames.Sanitize("Café Notes"), "letters beyond ASCII stay");
+
+        // The server's own pattern, the last word on what is accepted.
+        var serverPattern = new System.Text.RegularExpressions.Regex("^[\\p{L}\\p{N}][\\p{L}\\p{N} .,&+()'\\-_]{0,79}$");
+        foreach (string raw in new[] { "C:\\x\\y.exe", "a/b", "Title: x", "  ", "Microsoft® Word", "Zoom™ Workplace", "1Password 8", "R&D (beta)", "it's" })
+        {
+            string clean = ProgramNames.Sanitize(raw);
+            Check(clean.Length == 0 || serverPattern.IsMatch(clean), "server accepts \"" + clean + "\" from \"" + raw + "\"");
+        }
+
+        // ---- the minute's state: the extension's order
+        Equal("active", Classifier.State(true, false, true, true, true), "input wins");
+        Equal("idle", Classifier.State(false, true, true, false, true), "locked screen is idle");
+        Equal("call", Classifier.State(false, false, true, false, false), "microphone in use is a call");
+        Equal("call", Classifier.State(false, false, false, true, false), "I'm in a meeting is a call");
+        Equal("media", Classifier.State(false, false, false, false, true), "sound playing is media");
+        Equal("idle", Classifier.State(false, false, false, false, false), "nothing is idle");
+        Equal("manual", Classifier.CallSource("call", true), "manual meeting");
+        Equal("detected", Classifier.CallSource("call", false), "detected call");
+        Equal(null, Classifier.CallSource("active", false), "no call source unless a call");
+
+        // ---- a minute's programs
+        var secs = new Dictionary<string, int> { { "Word", 40 }, { "Chrome", 30 }, { "Zoom", 5 } };
+        var programs = Classifier.Programs("active", secs);
+        Equal(60, programs.Sum(p => p.Value), "never more than 60 seconds a minute");
+        Equal("Word", programs[0].Key, "longest first");
+        Equal(0, Classifier.Programs("idle", secs).Count, "an idle minute carries no programs");
+        var many = Enumerable.Range(1, 30).ToDictionary(i => "P" + i, i => 2);
+        Equal(20, Classifier.Programs("active", many).Count, "at most 20 programs");
+
+        // ---- the idle clock
+        var t0 = new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc);
+        Equal(t0.AddMinutes(1), IdleClock.IdleSince(t0, t0.AddMinutes(1)), "an exemption pushes idle later");
+        Check(IdleClock.PromptDue(t0.AddSeconds(120), t0, false, 120), "prompt after two minutes");
+        Check(!IdleClock.PromptDue(t0.AddSeconds(119), t0, false, 120), "not before");
+        Check(!IdleClock.PromptDue(t0.AddMinutes(10), t0, true, 120), "never while locked");
+
+        // ---- times
+        Equal("2026-12-22T09:00:00Z", Times.Iso(t0.AddSeconds(59).AddMilliseconds(999).AddSeconds(-59.999)), "ISO UTC");
+        Equal(t0, Times.MinuteStart(t0.AddSeconds(42)), "minute start");
+        Equal(t0.AddHours(-6), Times.Parse("2026-12-22T09:00:00+06:00").Value, "offset parsed to UTC");
+        Equal("1:02:03", Times.Duration(3723), "duration");
+        Equal(100.0, Times.Elapsed(100, false, t0, t0.AddMinutes(5), 0), "paused: no growth");
+        Equal(160.0, Times.Elapsed(100, true, t0, t0.AddSeconds(60), 0), "running: grows");
+        Equal(170.0, Times.Elapsed(100, true, t0, t0.AddSeconds(60), 10), "clock offset applied");
+
+        // ---- the queue
+        var q = new SampleQueue();
+        for (int i = 0; i < 130; i++)
+        {
+            q.Add(7, new Dictionary<string, object> { { "minute", "m" + i }, { "state", "active" } });
+        }
+        q.Add(7, new Dictionary<string, object> { { "minute", "m3" }, { "state", "call" } });
+        Equal(130, q.Count, "a minute is replaced, not doubled");
+        Equal(120, q.Batch("7").Count, "batches of 120");
+        q.Sent("7", 120);
+        Equal(10, q.Count, "sent samples leave");
+        var copy = new SampleQueue();
+        copy.Load(q.Save());
+        Equal(10, copy.Count, "the queue survives a restart");
+        copy.Drop("7");
+        Equal(0, copy.Count, "drop");
+
+        // ---- JSON
+        var d = Json.Read("{\"running\":{\"id\":41,\"state\":\"running\",\"elapsed_seconds\":12.5},\"activity\":{\"desktop_alive\":true},\"tasks\":[{\"id\":1},{\"id\":2}]}");
+        Equal(41.0, Json.Num(Json.Obj(d, "running"), "id", 0), "number");
+        Equal("running", Json.Str(Json.Obj(d, "running"), "state"), "string");
+        Check(Json.Bool(Json.Obj(d, "activity"), "desktop_alive"), "bool");
+        Equal(2, Json.List(d, "tasks").Count, "list");
+        Check(Json.Read("not json") == null, "bad JSON is null, not an exception");
+
+        Console.WriteLine(failures == 0 ? "selftest: " + passes + " passed" : "selftest: " + failures + " FAILED, " + passes + " passed");
+        return failures == 0 ? 0 : 1;
+    }
+}

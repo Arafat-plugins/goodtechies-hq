@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ActivityProgram;
 use App\Models\ActivitySample;
 use App\Models\ActivitySite;
 use App\Models\Employee;
@@ -25,6 +26,15 @@ class ActivityService
     public const SOURCE_EXTENSION = 'extension';
 
     public const SOURCE_WEB = 'web';
+
+    /** The Windows timer app (December 2026 issue list, phase 4): system-wide idle, and program names. */
+    public const SOURCE_DESKTOP = 'desktop';
+
+    /**
+     * When two clients both describe a minute, the busier answer stands: a person on a call in
+     * one window and idle in another was on a call. `web` never wins against either app.
+     */
+    private const STATE_RANK = ['idle' => 0, 'active' => 1, 'media' => 2, 'call' => 3];
 
     /**
      * @param  list<array{minute: string, state: string, call_source?: string|null, sites?: list<array{kind: string, host: string, seconds: int}>}>  $samples
@@ -72,22 +82,35 @@ class ActivityService
 
                 if ($existing === null) {
                     ActivitySample::query()->create(['time_entry_id' => $entry->getKey(), 'minute_at' => $minute] + $values);
-                } elseif ($source === self::SOURCE_EXTENSION && $existing->source === self::SOURCE_WEB) {
+                } elseif ($source !== self::SOURCE_WEB && $existing->source === self::SOURCE_WEB) {
                     $existing->forceFill($values)->save();
+                } elseif ($source !== self::SOURCE_WEB && $existing->source !== $source) {
+                    // The other app has this minute already (extension + desktop running together):
+                    // keep the busier state, and still store what only this client knows below.
+                    if (self::STATE_RANK[$state->value] > self::STATE_RANK[$existing->state->value]) {
+                        $existing->forceFill($values)->save();
+                    }
                 } else {
                     $repeated++;
 
                     continue;
                 }
 
-                $this->replaceSites($entry, $minute, $sample['sites'] ?? []);
+                // Each client owns its own breakdown: the extension the websites, the desktop app the
+                // programs. Neither erases the other's.
+                if ($source === self::SOURCE_DESKTOP) {
+                    $this->replacePrograms($entry, $minute, $sample['programs'] ?? []);
+                } else {
+                    $this->replaceSites($entry, $minute, $sample['sites'] ?? []);
+                }
                 $accepted++;
             }
 
             if ($accepted > 0) {
-                $activitySource = $entry->activity_source === self::SOURCE_EXTENSION || $source === self::SOURCE_EXTENSION
-                    ? self::SOURCE_EXTENSION
-                    : self::SOURCE_WEB;
+                // desktop > extension > web: the entry says which client measured it best.
+                $order = [self::SOURCE_WEB => 0, self::SOURCE_EXTENSION => 1, self::SOURCE_DESKTOP => 2];
+                $current = $entry->activity_source;
+                $activitySource = $current !== null && ($order[$current] ?? 0) >= $order[$source] ? $current : $source;
 
                 if ($entry->activity_source !== $activitySource) {
                     $entry->forceFill(['activity_source' => $activitySource])->saveQuietly();
@@ -195,6 +218,32 @@ class ActivityService
      *
      * @return list<array{kind: string, host: string, seconds: int}>
      */
+    /**
+     * The programs in front over one employee's day, from the Windows timer app, longest first
+     * (December 2026 issue list, phase 4).
+     *
+     * @return list<array{program: string, seconds: int}>
+     */
+    public function programsFor(Employee $employee, Carbon $day): array
+    {
+        return ActivityProgram::query()
+            ->join('time_entries', 'time_entries.id', '=', 'activity_programs.time_entry_id')
+            ->where('time_entries.employee_id', $employee->getKey())
+            ->whereDate('time_entries.work_date', $day->copy()->setTimezone((string) config('app.timezone'))->toDateString())
+            ->groupBy('activity_programs.program')
+            ->selectRaw('activity_programs.program as program, sum(activity_programs.seconds) as seconds')
+            ->orderByDesc('seconds')
+            ->orderBy('program')
+            ->toBase()
+            ->get()
+            ->map(fn (object $row): array => [
+                'program' => (string) $row->program,
+                'seconds' => (int) $row->seconds,
+            ])
+            ->values()
+            ->all();
+    }
+
     public function sitesFor(Employee $employee, Carbon $day): array
     {
         return ActivitySite::query()
@@ -214,6 +263,45 @@ class ActivityService
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * The desktop app's programs for one minute: name and seconds, summed per name, capped at 60.
+     *
+     * @param  list<array{name: string, seconds: int}>  $programs
+     */
+    private function replacePrograms(TimeEntry $entry, Carbon $minute, array $programs): void
+    {
+        ActivityProgram::query()
+            ->where('time_entry_id', $entry->getKey())
+            ->where('minute_at', $minute)
+            ->delete();
+
+        $rows = [];
+
+        foreach ($programs as $program) {
+            $name = trim((string) $program['name']);
+
+            if ($name === '') {
+                continue;
+            }
+
+            $rows[$name] ??= 0;
+            $rows[$name] = min(60, $rows[$name] + (int) $program['seconds']);
+        }
+
+        $stamp = Carbon::now();
+
+        if ($rows !== []) {
+            ActivityProgram::query()->insert(array_map(fn (string $name, int $seconds): array => [
+                'time_entry_id' => $entry->getKey(),
+                'minute_at' => $minute,
+                'program' => $name,
+                'seconds' => $seconds,
+                'created_at' => $stamp,
+                'updated_at' => $stamp,
+            ], array_keys($rows), array_values($rows)));
+        }
     }
 
     /**

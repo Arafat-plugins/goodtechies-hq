@@ -1,0 +1,142 @@
+<!--
+    goodERP Timer — the main window (December 2026). Opened from the tray icon; closing it hides it
+    to the tray. Three states share one window: Connect, nothing running (Start), and a timer on
+    (the big clock). Every named element is wired up in Ui.cs (MainView); there is no code here.
+-->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="goodERP Timer" Width="400" SizeToContent="Height" ResizeMode="CanMinimize"
+        WindowStartupLocation="Manual" ShowInTaskbar="True" UseLayoutRounding="True"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" TextOptions.TextFormattingMode="Display">
+
+    <!-- Scrolls on a short screen (a 768 px laptop); MainView caps the height at the work area. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="20,18,20,16">
+
+        <!-- Header -->
+        <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Logo}">
+                <Image x:Name="LogoImage" Width="34" Height="34" />
+            </Border>
+            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="goodERP Timer" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Text}" />
+                <TextBlock x:Name="UserLine" Text="Not connected" FontSize="11.5" Foreground="{DynamicResource Muted}" />
+            </StackPanel>
+            <Border x:Name="StatusPill" Grid.Column="2" CornerRadius="11" Padding="10,3" VerticalAlignment="Center"
+                    Background="{DynamicResource Card2}">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{DynamicResource Muted}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="StatusText" Text="Offline" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Text}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Connect -->
+        <Border x:Name="ConnectCard" Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock Text="Connect this computer" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6" Foreground="{DynamicResource Text}" />
+                <TextBlock Style="{StaticResource SmallText}" Margin="0,0,0,14"
+                           Text="In goodERP open Profile → Connect timer extension → Get a code. Paste the 8-character code here. A code works once, for 10 minutes." />
+                <TextBlock Style="{StaticResource LabelText}" Text="CONNECTION CODE" />
+                <TextBox x:Name="CodeBox" MaxLength="8" CharacterCasing="Upper" FontFamily="Cascadia Mono, Consolas"
+                         FontSize="18" Height="48" />
+                <TextBlock Style="{StaticResource LabelText}" Text="DEVICE NAME" />
+                <TextBox x:Name="DeviceBox" MaxLength="120" />
+                <TextBlock Style="{StaticResource LabelText}" Text="SERVER" />
+                <TextBox x:Name="ServerBox" />
+                <TextBlock x:Name="ConnectError" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed" />
+                <Button x:Name="ConnectButton" Style="{StaticResource PrimaryButton}" Content="Connect" IsDefault="True" />
+            </StackPanel>
+        </Border>
+
+        <!-- A timer is on -->
+        <Border x:Name="TimerCard" Style="{StaticResource CardStyle}" Padding="20">
+            <StackPanel>
+                <Border x:Name="StatePill" HorizontalAlignment="Left" CornerRadius="10" Padding="9,2" Background="{DynamicResource SuccessSoft}">
+                    <TextBlock x:Name="StateText" Text="Running" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Success}" />
+                </Border>
+                <TextBlock x:Name="ClockText" Text="0:00:00" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="46"
+                           FontWeight="SemiBold" Margin="0,6,0,2" Foreground="{DynamicResource Text}" />
+                <TextBlock x:Name="TaskText" Text="Task" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text}" />
+                <TextBlock x:Name="ProjectText" Text="Project" Style="{StaticResource SmallText}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,16" />
+                <UniformGrid Columns="2">
+                    <Button x:Name="PauseButton" Style="{StaticResource SecondaryButton}" Content="Pause" Margin="0,0,6,0" />
+                    <Button x:Name="StopButton" Style="{StaticResource DangerButton}" Content="Stop" Margin="6,0,0,0" />
+                </UniformGrid>
+                <Button x:Name="SwitchButton" Style="{StaticResource LinkButton}" Content="Switch to another task" HorizontalAlignment="Left" Margin="0,12,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- Nothing running: start one -->
+        <Border x:Name="StartCard" Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <TextBlock x:Name="StartTitle" Text="Start a timer" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12" Foreground="{DynamicResource Text}" />
+                <TextBlock Style="{StaticResource LabelText}" Text="PROJECT" />
+                <ComboBox x:Name="ProjectBox" />
+                <TextBlock Style="{StaticResource LabelText}" Text="TASK" />
+                <ComboBox x:Name="TaskBox" />
+                <TextBlock x:Name="StartError" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" Content="Start" />
+                    <Button x:Name="CancelSwitchButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" Content="Cancel" Margin="10,0,0,0" Visibility="Collapsed" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Today -->
+        <Border x:Name="TodayCard" Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <TextBlock Text="Today" FontWeight="SemiBold" Foreground="{DynamicResource Text}" />
+                    <TextBlock x:Name="TodayText" HorizontalAlignment="Right" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Text="0:00 of 8:00" />
+                </Grid>
+                <ProgressBar x:Name="TodayBar" Minimum="0" Maximum="1" Value="0" />
+                <TextBlock x:Name="LeftText" Style="{StaticResource SmallText}" Margin="0,8,0,0" Text="" />
+            </StackPanel>
+        </Border>
+
+        <!-- Right now: what is being recorded, said to the person it is about -->
+        <Border x:Name="NowCard" Style="{StaticResource CardStyle}">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse x:Name="NowDot" Width="10" Height="10" Fill="{DynamicResource Success}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock x:Name="NowText" Grid.Column="1" Text="Active" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text}" />
+                </Grid>
+                <TextBlock Style="{StaticResource SmallText}" Margin="0,8,0,0"
+                           Text="While the timer runs, goodERP records the program in front, whether you are active, and whether sound or the microphone is on. Never window titles, files, typing or screenshots." />
+            </StackPanel>
+        </Border>
+
+        <!-- Meeting switch and settings -->
+        <Border x:Name="OptionsCard" Style="{StaticResource CardStyle}" Padding="18,12">
+            <StackPanel>
+                <CheckBox x:Name="MeetingSwitch" Style="{StaticResource SwitchToggle}" Content="I'm in a meeting or call (60 min)" Margin="0,4" />
+                <CheckBox x:Name="AutostartSwitch" Style="{StaticResource SwitchToggle}" Content="Start with Windows" Margin="0,4" />
+            </StackPanel>
+        </Border>
+
+        <!-- Footer -->
+        <Grid Margin="2,2,2,0">
+            <Button x:Name="OpenSiteButton" Style="{StaticResource LinkButton}" Content="Open goodERP" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="DisconnectButton" Style="{StaticResource LinkButton}" Content="Disconnect" Margin="0,0,16,0" />
+                <Button x:Name="QuitButton" Style="{StaticResource LinkButton}" Content="Quit" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+    </ScrollViewer>
+</Window>

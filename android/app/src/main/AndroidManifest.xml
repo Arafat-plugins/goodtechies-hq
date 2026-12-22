@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 1.0.7: voice notes in Messages. Asked the first time the page wants the microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 1.0.8: the WebView's audio capture switches the phone's audio mode to "communication" before it
+         records, which needs this. Without it the recording fails to start even after the microphone was
+         allowed (getUserMedia NotReadableError, which the site shows as "the microphone is being used by
+         another app"). A normal permission: granted at install, no prompt. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Deliberately NOT android.permission.CAMERA: without it the photo option in the file picker
          hands the shot to the camera app with no permission to ask for (MainActivity.cameraIntent). -->
 

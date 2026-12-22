@@ -35,6 +35,13 @@ class HeartbeatRequest extends TimerRequest
             // non-site row carries into null before validation runs.
             'samples.*.sites.*.host' => ['present', 'nullable', 'string', 'max:253', 'required_if:samples.*.sites.*.kind,site', new SiteHost],
             'samples.*.sites.*.seconds' => ['required', 'integer', 'min:0', 'max:60'],
+            // December 2026 issue list, phase 4: the Windows timer app says which client it is and
+            // sends the PROGRAMS in front — a name only. The pattern refuses anything that could
+            // be a path or a window title's punctuation (`\`, `/`, `:`), and control characters.
+            'client' => ['sometimes', 'string', 'in:extension,desktop'],
+            'samples.*.programs' => ['sometimes', 'array', 'max:20'],
+            'samples.*.programs.*.name' => ['required', 'string', 'max:80', 'regex:/^[\p{L}\p{N}][\p{L}\p{N} .,&+()\'\-_]{0,79}$/u'],
+            'samples.*.programs.*.seconds' => ['required', 'integer', 'min:0', 'max:60'],
         ];
     }
 
@@ -94,6 +101,12 @@ class HeartbeatRequest extends TimerRequest
     public function samples(): array
     {
         return array_values((array) $this->validated('samples'));
+    }
+
+    /** Which client sent the batch: the extension, unless the Windows app says it is the desktop one. */
+    public function client(): string
+    {
+        return $this->validated('client') === 'desktop' ? 'desktop' : 'extension';
     }
 
     /**

@@ -26,6 +26,8 @@ class ExchangeCodeRequest extends FormRequest
             'code' => ['required', 'string', 'size:8', 'alpha_num'],
             'device_name' => ['required', 'string', 'max:120'],
             'install_uuid' => ['required', 'uuid'],
+            // December 2026 issue list, phase 4: the Windows timer app pairs the same way.
+            'client' => ['sometimes', 'string', 'in:extension,desktop'],
         ];
     }
 }

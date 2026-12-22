@@ -1,0 +1,401 @@
+// Logic.cs — the goodERP Timer app's rules, with no Windows calls in them, so tests/SelfTest.cs can
+// run them on any machine. C# 5: the app is compiled by the .NET Framework's own csc.exe, which
+// every Windows 10/11 PC already has, so neither the build nor the people using it install anything.
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+
+namespace GoodErpTimer
+{
+    /// <summary>
+    /// A program's name as goodERP stores it: letters, digits, spaces and . , &amp; + ( ) ' - _ only,
+    /// starting with a letter or digit, at most 80 characters — the server's own pattern
+    /// (HeartbeatRequest). Anything that could be a path or a window title (\ / :) never leaves the PC.
+    /// </summary>
+    public static class ProgramNames
+    {
+        private const string Allowed = " .,&+()'-_";
+
+        /// <summary>Well-known programs whose file description is empty or unhelpful.</summary>
+        private static readonly Dictionary<string, string> Known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "chrome", "Google Chrome" },
+            { "msedge", "Microsoft Edge" },
+            { "firefox", "Firefox" },
+            { "explorer", "File Explorer" },
+            { "winword", "Microsoft Word" },
+            { "excel", "Microsoft Excel" },
+            { "powerpnt", "Microsoft PowerPoint" },
+            { "outlook", "Microsoft Outlook" },
+            { "olk", "Microsoft Outlook" },
+            { "ms-teams", "Microsoft Teams" },
+            { "teams", "Microsoft Teams" },
+            { "zoom", "Zoom" },
+            { "code", "Visual Studio Code" },
+            { "whatsapp", "WhatsApp" },
+            { "telegram", "Telegram" },
+            { "photoshop", "Adobe Photoshop" },
+            { "illustrator", "Adobe Illustrator" },
+            { "acrobat", "Adobe Acrobat" },
+            { "acrord32", "Adobe Acrobat Reader" },
+            { "notepad", "Notepad" },
+            { "windowsterminal", "Windows Terminal" },
+            { "cmd", "Command Prompt" },
+            { "powershell", "Windows PowerShell" },
+            { "goodERP-Timer", "goodERP Timer" },
+        };
+
+        /// <summary>The name to send: a known name, else the file's description, else the process name.</summary>
+        public static string For(string processName, string fileDescription)
+        {
+            string known;
+            if (!string.IsNullOrEmpty(processName) && Known.TryGetValue(processName, out known))
+            {
+                return known;
+            }
+
+            string name = Sanitize(fileDescription);
+            return name.Length > 0 ? name : Sanitize(processName);
+        }
+
+        public static string Sanitize(string raw)
+        {
+            if (string.IsNullOrEmpty(raw))
+            {
+                return "";
+            }
+
+            var sb = new StringBuilder(raw.Length);
+            foreach (char c in raw)
+            {
+                sb.Append(char.IsLetterOrDigit(c) || Allowed.IndexOf(c) >= 0 ? c : ' ');
+            }
+
+            string s = Regex.Replace(sb.ToString(), "\\s+", " ").Trim();
+
+            int start = 0;
+            while (start < s.Length && !char.IsLetterOrDigit(s[start]))
+            {
+                start++;
+            }
+            s = s.Substring(start);
+
+            if (s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                s = s.Substring(0, s.Length - 4).TrimEnd();
+            }
+
+            if (s.Length > 80)
+            {
+                s = s.Substring(0, 80).TrimEnd();
+            }
+
+            return s;
+        }
+    }
+
+    /// <summary>
+    /// One minute's state, the extension's order (lib/classifier.js): any input → active; a locked
+    /// screen → idle; a microphone in use or "I'm in a meeting" → call; sound playing → media; else idle.
+    /// </summary>
+    public static class Classifier
+    {
+        public static string State(bool hadInput, bool locked, bool micInUse, bool manualMeeting, bool audioPlaying)
+        {
+            if (hadInput)
+            {
+                return "active";
+            }
+            if (locked)
+            {
+                return "idle";
+            }
+            if (manualMeeting || micInUse)
+            {
+                return "call";
+            }
+            if (audioPlaying)
+            {
+                return "media";
+            }
+            return "idle";
+        }
+
+        public static string CallSource(string state, bool manualMeeting)
+        {
+            if (state != "call")
+            {
+                return null;
+            }
+            return manualMeeting ? "manual" : "detected";
+        }
+
+        /// <summary>
+        /// A minute's programs, longest first: at most 20, each and all together at most 60 seconds.
+        /// An idle minute carries none, like the extension's sites.
+        /// </summary>
+        public static List<KeyValuePair<string, int>> Programs(string state, IDictionary<string, int> seconds)
+        {
+            var list = new List<KeyValuePair<string, int>>();
+            if (state == "idle" || seconds == null)
+            {
+                return list;
+            }
+
+            int left = 60;
+            foreach (var pair in seconds.Where(p => p.Value > 0 && p.Key.Length > 0).OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.Ordinal).Take(20))
+            {
+                int s = Math.Min(Math.Min(pair.Value, 60), left);
+                if (s <= 0)
+                {
+                    break;
+                }
+                list.Add(new KeyValuePair<string, int>(pair.Key, s));
+                left -= s;
+            }
+            return list;
+        }
+    }
+
+    /// <summary>The idle clock (docs/extension-api.md §6): idle since the later of the last input and the last exemption.</summary>
+    public static class IdleClock
+    {
+        public static DateTime IdleSince(DateTime lastInputUtc, DateTime lastExemptUtc)
+        {
+            return lastInputUtc > lastExemptUtc ? lastInputUtc : lastExemptUtc;
+        }
+
+        public static bool PromptDue(DateTime nowUtc, DateTime idleSinceUtc, bool locked, int promptSeconds)
+        {
+            return !locked && (nowUtc - idleSinceUtc).TotalSeconds >= promptSeconds;
+        }
+    }
+
+    /// <summary>Times as the server writes and reads them.</summary>
+    public static class Times
+    {
+        public static DateTime MinuteStart(DateTime utc)
+        {
+            return new DateTime(utc.Year, utc.Month, utc.Day, utc.Hour, utc.Minute, 0, DateTimeKind.Utc);
+        }
+
+        public static string Iso(DateTime utc)
+        {
+            return utc.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        }
+
+        public static DateTime? Parse(object value)
+        {
+            var s = value as string;
+            DateTimeOffset parsed;
+            if (string.IsNullOrEmpty(s) || !DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed))
+            {
+                return null;
+            }
+            return parsed.UtcDateTime;
+        }
+
+        public static string Duration(double totalSeconds)
+        {
+            long s = (long)Math.Max(0, Math.Floor(totalSeconds));
+            return string.Format(CultureInfo.InvariantCulture, "{0}:{1:00}:{2:00}", s / 3600, (s / 60) % 60, s % 60);
+        }
+
+        /// <summary>
+        /// The running entry's elapsed seconds now: the server's figure at `server_time`, plus the
+        /// time since, corrected by the clock offset — the one formula both clients use (§4).
+        /// </summary>
+        public static double Elapsed(double elapsedAtServer, bool running, DateTime serverTimeUtc, DateTime nowUtc, double offsetSeconds)
+        {
+            if (!running)
+            {
+                return elapsedAtServer;
+            }
+            return elapsedAtServer + Math.Max(0, (nowUtc.AddSeconds(offsetSeconds) - serverTimeUtc).TotalSeconds);
+        }
+    }
+
+    /// <summary>JSON through the Framework's own JavaScriptSerializer, read as dictionaries.</summary>
+    public static class Json
+    {
+        private static readonly JavaScriptSerializer Serializer = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
+
+        public static string Write(object value)
+        {
+            return Serializer.Serialize(value);
+        }
+
+        public static Dictionary<string, object> Read(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+            try
+            {
+                return Serializer.DeserializeObject(text) as Dictionary<string, object>;
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        public static Dictionary<string, object> Obj(Dictionary<string, object> d, string key)
+        {
+            object v;
+            return d != null && d.TryGetValue(key, out v) ? v as Dictionary<string, object> : null;
+        }
+
+        public static string Str(Dictionary<string, object> d, string key)
+        {
+            object v;
+            return d != null && d.TryGetValue(key, out v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : null;
+        }
+
+        public static double Num(Dictionary<string, object> d, string key, double fallback)
+        {
+            object v;
+            if (d == null || !d.TryGetValue(key, out v) || v == null)
+            {
+                return fallback;
+            }
+            double n;
+            return double.TryParse(Convert.ToString(v, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out n) ? n : fallback;
+        }
+
+        public static bool Bool(Dictionary<string, object> d, string key)
+        {
+            object v;
+            return d != null && d.TryGetValue(key, out v) && v is bool && (bool)v;
+        }
+
+        public static List<Dictionary<string, object>> List(Dictionary<string, object> d, string key)
+        {
+            object v;
+            var result = new List<Dictionary<string, object>>();
+            if (d == null || !d.TryGetValue(key, out v) || v == null)
+            {
+                return result;
+            }
+            var items = v as IEnumerable;
+            if (items == null || v is string)
+            {
+                return result;
+            }
+            foreach (object item in items)
+            {
+                var obj = item as Dictionary<string, object>;
+                if (obj != null)
+                {
+                    result.Add(obj);
+                }
+            }
+            return result;
+        }
+    }
+
+    /// <summary>The samples waiting to be sent, per time entry, oldest first; at most 1440 per entry.</summary>
+    public sealed class SampleQueue
+    {
+        public const int MaxPerEntry = 1440;
+        public const int BatchSize = 120;
+
+        private readonly Dictionary<string, List<Dictionary<string, object>>> byEntry = new Dictionary<string, List<Dictionary<string, object>>>();
+
+        public void Add(long entryId, Dictionary<string, object> sample)
+        {
+            string key = entryId.ToString(CultureInfo.InvariantCulture);
+            List<Dictionary<string, object>> list;
+            if (!byEntry.TryGetValue(key, out list))
+            {
+                list = new List<Dictionary<string, object>>();
+                byEntry[key] = list;
+            }
+            string minute = Json.Str(sample, "minute");
+            list.RemoveAll(s => Json.Str(s, "minute") == minute);
+            list.Add(sample);
+            if (list.Count > MaxPerEntry)
+            {
+                list.RemoveRange(0, list.Count - MaxPerEntry);
+            }
+        }
+
+        public IList<string> Entries()
+        {
+            return byEntry.Where(p => p.Value.Count > 0).Select(p => p.Key).ToList();
+        }
+
+        public List<Dictionary<string, object>> Batch(string entryId)
+        {
+            List<Dictionary<string, object>> list;
+            return byEntry.TryGetValue(entryId, out list) ? list.Take(BatchSize).ToList() : new List<Dictionary<string, object>>();
+        }
+
+        public void Sent(string entryId, int count)
+        {
+            List<Dictionary<string, object>> list;
+            if (byEntry.TryGetValue(entryId, out list))
+            {
+                list.RemoveRange(0, Math.Min(count, list.Count));
+            }
+        }
+
+        public void Drop(string entryId)
+        {
+            byEntry.Remove(entryId);
+        }
+
+        public void Clear()
+        {
+            byEntry.Clear();
+        }
+
+        public int Count
+        {
+            get { return byEntry.Values.Sum(l => l.Count); }
+        }
+
+        public string Save()
+        {
+            return Json.Write(byEntry);
+        }
+
+        public void Load(string text)
+        {
+            byEntry.Clear();
+            var d = Json.Read(text);
+            if (d == null)
+            {
+                return;
+            }
+            foreach (var pair in d)
+            {
+                var items = new List<Dictionary<string, object>>();
+                var list = pair.Value as IEnumerable;
+                if (list != null)
+                {
+                    foreach (object item in list)
+                    {
+                        var obj = item as Dictionary<string, object>;
+                        if (obj != null)
+                        {
+                            items.Add(obj);
+                        }
+                    }
+                }
+                byEntry[pair.Key] = items;
+            }
+        }
+    }
+}

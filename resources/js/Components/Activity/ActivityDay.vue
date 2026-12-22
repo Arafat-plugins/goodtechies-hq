@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import type { ActivityDayPayload, ActivitySession } from '@/Components/Activity/activity';
 import ActivityDayTimeline from '@/Components/Activity/ActivityDayTimeline.vue';
 import ActivityMonthCalendar from '@/Components/Activity/ActivityMonthCalendar.vue';
+import ProgramTable from '@/Components/Activity/ProgramTable.vue';
 import SiteTable from '@/Components/Activity/SiteTable.vue';
 import DateStepper from '@/Components/DateStepper.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
@@ -107,7 +108,18 @@ const STATE_STATUS: Record<ActivitySession['state'], StatusKey> = {
                     </CardContent>
                 </Card>
 
-                <SiteTable :sites="activity.sites" :hidden="activity.sites_hidden" />
+                <!-- December 2026 issue list, phase 4: shown only when the Windows timer app sent programs. -->
+                <ProgramTable
+                    v-if="activity.programs.length > 0 || activity.programs_hidden.count > 0"
+                    :programs="activity.programs"
+                    :hidden="activity.programs_hidden"
+                    :min-minutes="activity.sites_hidden.min_minutes"
+                />
+                <SiteTable
+                    :sites="activity.sites"
+                    :hidden="activity.sites_hidden"
+                    :programs-shown="activity.programs.length > 0"
+                />
             </div>
 
             <ActivityMonthCalendar

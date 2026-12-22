@@ -181,6 +181,21 @@ function disconnect(): void {
                 <p class="text-xs text-muted-foreground">Chrome and Edge warn that this extension can "read and change all your data on all websites". That permission is what lets it notice a playing video or a live call on any page. It reads two yes/no facts from a page and the website's domain name, and nothing else.</p>
             </div>
 
+            <!-- December 2026 issue list, phase 4: the Windows app pairs with the same code. -->
+            <div class="flex min-w-0 flex-col gap-2">
+                <p class="text-sm font-medium">On Windows: the goodERP Timer app</p>
+                <p class="text-sm">
+                    Get <span class="font-medium break-all">goodERP-Timer.exe</span> from your administrator, put it in your Documents folder
+                    and open it. It sits next to the clock, starts with Windows, and connects with a code from this card, like the
+                    extension. It is the same timer: start it here, in the extension or in the app.
+                </p>
+                <p class="text-xs text-muted-foreground">
+                    While the timer runs, the app records the name of the program in front (for example Microsoft Word), whether the
+                    keyboard or mouse is in use, and whether sound is playing or the microphone is on. It never records window titles,
+                    file names, what you type or screenshots.
+                </p>
+            </div>
+
             <div class="flex min-w-0 flex-col gap-2">
                 <p class="text-sm font-medium">What it records</p>
                 <p class="text-sm text-muted-foreground">While your timer is running, this extension records which website domain you are on (for example docs.google.com) and how long, whether you are active, and whether a video or a call is playing. It never records page addresses, page titles, page content, what you type, or screenshots. When the timer is paused or stopped, nothing is recorded.</p>

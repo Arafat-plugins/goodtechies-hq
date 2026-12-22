@@ -1,0 +1,859 @@
+// TrayApp.cs — goodERP Timer for Windows (December 2026 issue list, phase 4; decision 13-01).
+//
+// A tray icon with the timer in its tooltip and menu. While the timer runs it reads, once a second,
+// which PROGRAM is in front, whether the keyboard or mouse was used, whether sound is playing and
+// whether the microphone is in use; each minute becomes one sample (the extension's format plus
+// `programs`), queued on disk and sent with `client: desktop`. The server keeps a session running
+// through an outage it can prove (TimerService::resumeAfterSilence), and the app says why when it
+// stops one. No window titles, no file names, no screenshots, no keystrokes — ever.
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace GoodErpTimer
+{
+    internal sealed class TrayApp
+    {
+        private readonly Store store = new Store();
+        private readonly Api api = new Api();
+        private readonly SampleQueue queue = new SampleQueue();
+        private readonly NotifyIcon tray = new NotifyIcon();
+        private readonly ContextMenuStrip menu = new ContextMenuStrip();
+        private readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        private readonly MainView view = new MainView();
+        private bool online = true;
+        private DateTime tasksLoadedUtc = DateTime.MinValue;
+        private string nowState;
+        private string nowProgram;
+
+        private Icon iconIdle;
+        private Icon iconRunning;
+        private Icon iconPaused;
+
+        // The server's word on the timer, and the local clock's offset from the server's.
+        private Dictionary<string, object> state;
+        private DateTime serverTimeUtc;
+        private double offsetSeconds;
+        private DateTime lastSyncUtc = DateTime.MinValue;
+        private bool flushing;
+
+        // The minute being measured.
+        private DateTime minuteUtc;
+        private readonly Dictionary<string, int> programSeconds = new Dictionary<string, int>();
+        private bool hadInput;
+        private bool hadAudio;
+        private bool hadMic;
+        private bool hadMeeting;
+        private bool micInUse;
+        private DateTime micCheckedUtc = DateTime.MinValue;
+
+        // The idle clock.
+        private bool locked;
+        private DateTime lastExemptUtc = DateTime.MinValue;
+        private DateTime manualMeetingUntilUtc = DateTime.MinValue;
+        private System.Windows.Window prompt;
+
+        private ToolStripMenuItem statusItem;
+        private ToolStripMenuItem startItem;
+        private ToolStripMenuItem pauseItem;
+        private ToolStripMenuItem resumeItem;
+        private ToolStripMenuItem stopItem;
+        private ToolStripMenuItem meetingItem;
+        private ToolStripMenuItem connectItem;
+        private ToolStripMenuItem disconnectItem;
+        private ToolStripMenuItem autostartItem;
+
+        public TrayApp()
+        {
+            BuildIcons();
+            BuildMenu();
+
+            tray.Icon = iconIdle;
+            tray.ContextMenuStrip = menu;
+            tray.Text = "goodERP Timer";
+            tray.Visible = true;
+            tray.MouseClick += delegate(object s, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    OpenWindow(true);
+                }
+            };
+
+            WireView();
+
+            SystemEvents.SessionSwitch += OnSessionSwitch;
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+
+            store.LoadQueue(queue);
+            tick.Tick += delegate { OnTick(); };
+            tick.Start();
+
+            if (store.Paired)
+            {
+                var sync = Sync();
+            }
+            else
+            {
+                OpenWindow(false);
+            }
+        }
+
+        // ================================================================== the window
+
+        private void WireView()
+        {
+            view.SetConnectDefaults(store.Server, store.DeviceName);
+            view.Connect = Connect;
+            view.Start = StartTask;
+            view.WantsTasks = delegate { var t = LoadTasks(true); };
+            view.Pause = delegate { var t = Act("/api/timer/pause"); };
+            view.Resume = delegate { var t = Act("/api/timer/resume"); };
+            view.Stop = delegate { var t = Act("/api/timer/stop"); };
+            view.MeetingChanged = delegate(bool on) { SetMeeting(on); };
+            view.AutostartChanged = delegate(bool on) { Store.StartsWithWindows = on; };
+            view.OpenSite = OpenSite;
+            view.Disconnect = delegate { var t = Disconnect(); };
+            view.Quit = Quit;
+        }
+
+        /// <summary>Show the window (a second start of the exe asks for this).</summary>
+        public void ShowWindow()
+        {
+            OpenWindow(false);
+        }
+
+        /// <summary>Open (or, from the tray, toggle) the window, with the task list fresh when nothing runs.</summary>
+        private void OpenWindow(bool toggle)
+        {
+            Render();
+            if (toggle)
+            {
+                view.Toggle();
+            }
+            else
+            {
+                view.Show();
+            }
+            if (store.Paired && EntryState() == null)
+            {
+                var t = LoadTasks(false);
+            }
+        }
+
+        private void Render()
+        {
+            var running = Running();
+            var today = Json.Obj(state, "today");
+            view.Render(new ViewModel
+            {
+                Paired = store.Paired,
+                User = store.UserName,
+                Online = online,
+                EntryState = EntryState(),
+                Task = Json.Str(Json.Obj(running, "task"), "name"),
+                Project = Json.Str(Json.Obj(running, "project"), "name"),
+                Elapsed = Elapsed(),
+                TodayCounted = Json.Num(today, "counted_seconds", 0),
+                TodayTarget = Json.Num(today, "target_seconds", 0),
+                NowState = nowState,
+                NowProgram = nowProgram,
+                Meeting = DateTime.UtcNow < manualMeetingUntilUtc,
+                Autostart = Store.StartsWithWindows,
+            });
+        }
+
+        private async Task LoadTasks(bool force)
+        {
+            if (!force && (DateTime.UtcNow - tasksLoadedUtc).TotalSeconds < 60)
+            {
+                return;
+            }
+            ApiResult res = await api.Send(store.Server, store.Token, "GET", "/api/timer/tasks", null);
+            online = !res.Offline;
+            if (res.Status == 401)
+            {
+                Unpaired();
+                return;
+            }
+            if (res.Ok)
+            {
+                tasksLoadedUtc = DateTime.UtcNow;
+                view.SetTasks(Json.List(res.Data, "tasks"), store.LastProject);
+            }
+        }
+
+        // ================================================================== icons and menu
+
+        private void BuildIcons()
+        {
+            Bitmap baseImage = null;
+            using (var stream = typeof(TrayApp).Assembly.GetManifestResourceStream("GoodErpTimer.tray.png"))
+            {
+                if (stream != null)
+                {
+                    baseImage = new Bitmap(stream);
+                }
+            }
+
+            iconIdle = MakeIcon(baseImage, null);
+            iconRunning = MakeIcon(baseImage, Color.FromArgb(34, 197, 94));
+            iconPaused = MakeIcon(baseImage, Color.FromArgb(245, 158, 11));
+        }
+
+        private static Icon MakeIcon(Bitmap baseImage, Color? dot)
+        {
+            using (var bitmap = new Bitmap(32, 32))
+            {
+                using (Graphics g = Graphics.FromImage(bitmap))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    if (baseImage != null)
+                    {
+                        g.DrawImage(baseImage, 0, 0, 32, 32);
+                    }
+                    else
+                    {
+                        g.FillRectangle(Brushes.Black, 0, 0, 32, 32);
+                    }
+                    if (dot.HasValue)
+                    {
+                        using (var brush = new SolidBrush(dot.Value))
+                        {
+                            g.FillEllipse(Brushes.White, 17, 17, 15, 15);
+                            g.FillEllipse(brush, 19, 19, 11, 11);
+                        }
+                    }
+                }
+                return Icon.FromHandle(bitmap.GetHicon());
+            }
+        }
+
+        private void BuildMenu()
+        {
+            statusItem = new ToolStripMenuItem("goodERP Timer") { Enabled = false };
+            startItem = new ToolStripMenuItem("Start a timer…", null, delegate { OpenWindow(false); });
+            pauseItem = new ToolStripMenuItem("Pause", null, delegate { var t = Act("/api/timer/pause"); });
+            resumeItem = new ToolStripMenuItem("Resume", null, delegate { var t = Act("/api/timer/resume"); });
+            stopItem = new ToolStripMenuItem("Stop", null, delegate { var t = Act("/api/timer/stop"); });
+            meetingItem = new ToolStripMenuItem("I'm in a meeting or call (60 minutes)", null, delegate { SetMeeting(DateTime.UtcNow >= manualMeetingUntilUtc); });
+            var windowItem = new ToolStripMenuItem("Open goodERP Timer", null, delegate { OpenWindow(false); });
+            windowItem.Font = new Font(windowItem.Font, FontStyle.Bold);
+            var openItem = new ToolStripMenuItem("Open goodERP", null, delegate { OpenSite(); });
+            autostartItem = new ToolStripMenuItem("Start with Windows", null, delegate
+            {
+                Store.StartsWithWindows = !Store.StartsWithWindows;
+            });
+            connectItem = new ToolStripMenuItem("Connect…", null, delegate { OpenWindow(false); });
+            disconnectItem = new ToolStripMenuItem("Disconnect this computer", null, delegate { var t = Disconnect(); });
+            var quitItem = new ToolStripMenuItem("Quit", null, delegate { Quit(); });
+
+            menu.Items.AddRange(new ToolStripItem[]
+            {
+                statusItem, windowItem, new ToolStripSeparator(),
+                startItem, pauseItem, resumeItem, stopItem, meetingItem, new ToolStripSeparator(),
+                openItem, autostartItem, connectItem, disconnectItem, new ToolStripSeparator(),
+                quitItem,
+            });
+            menu.Opening += delegate { RefreshMenu(); };
+        }
+
+        private void RefreshMenu()
+        {
+            bool paired = store.Paired;
+            string entryState = EntryState();
+            statusItem.Text = StatusLine(140);
+            startItem.Visible = paired;
+            startItem.Text = entryState == null ? "Start a timer…" : "Switch to another task…";
+            startItem.Visible = paired && entryState == null;
+            pauseItem.Visible = paired && entryState == "running";
+            resumeItem.Visible = paired && entryState == "paused";
+            stopItem.Visible = paired && entryState != null;
+            meetingItem.Visible = paired && entryState == "running";
+            meetingItem.Checked = DateTime.UtcNow < manualMeetingUntilUtc;
+            autostartItem.Checked = Store.StartsWithWindows;
+            connectItem.Visible = !paired;
+            disconnectItem.Visible = paired;
+        }
+
+        // ================================================================== the timer's state
+
+        private Dictionary<string, object> Running()
+        {
+            return Json.Obj(state, "running");
+        }
+
+        /// <summary>"running", "paused", or null when nothing runs.</summary>
+        private string EntryState()
+        {
+            string s = Json.Str(Running(), "state");
+            return s == "running" || s == "paused" ? s : null;
+        }
+
+        private double Elapsed()
+        {
+            var running = Running();
+            return Times.Elapsed(Json.Num(running, "elapsed_seconds", 0), EntryState() == "running", serverTimeUtc, DateTime.UtcNow, offsetSeconds);
+        }
+
+        private string StatusLine(int max)
+        {
+            string line;
+            if (!store.Paired)
+            {
+                line = "goodERP Timer — not connected";
+            }
+            else if (EntryState() == null)
+            {
+                line = "goodERP Timer — no timer running";
+            }
+            else
+            {
+                string task = Json.Str(Json.Obj(Running(), "task"), "name") ?? "Task";
+                line = (EntryState() == "paused" ? "Paused " : "") + Times.Duration(Elapsed()) + " — " + task;
+            }
+            return line.Length > max ? line.Substring(0, max - 1) + "…" : line;
+        }
+
+        private void AdoptState(Dictionary<string, object> data)
+        {
+            if (data == null || !data.ContainsKey("server_time"))
+            {
+                return;
+            }
+
+            Dictionary<string, object> before = state;
+            state = data;
+
+            DateTime? server = Times.Parse(data["server_time"]);
+            if (server.HasValue)
+            {
+                serverTimeUtc = server.Value;
+                offsetSeconds = (serverTimeUtc - DateTime.UtcNow).TotalSeconds;
+            }
+            lastSyncUtc = DateTime.UtcNow;
+
+            // A stop the SERVER made (the computer slept, or nothing reached it): say so.
+            var stop = Json.Obj(data, "last_stop");
+            var wasRunning = Json.Obj(before, "running");
+            if (stop != null && Json.Bool(stop, "by_server") && EntryState() == null
+                && Json.Str(wasRunning, "state") == "running"
+                && Json.Num(stop, "entry_id", -1) == Json.Num(wasRunning, "id", -2))
+            {
+                DateTime? at = Times.Parse(Json.Str(stop, "ended_at"));
+                string time = at.HasValue ? at.Value.ToLocalTime().ToString("h:mm tt", CultureInfo.CurrentCulture) : "";
+                Balloon("Your goodERP timer stopped", (Json.Str(stop, "task") ?? "Your timer") + " stopped at " + time
+                    + ": goodERP heard nothing from this computer for a while (it slept, went offline, or the app was closed). Start it again when you are back.");
+            }
+
+            // The server paused the timer for idle before anybody answered: show Resume / Stop.
+            var pending = Json.Obj(Json.Obj(data, "activity"), "pending_idle");
+            if (pending != null && Json.Str(pending, "auto_paused_at") != null && prompt == null && !locked)
+            {
+                ShowAutoPausedPrompt(Json.Str(pending, "auto_paused_at"));
+            }
+
+            UpdateTray();
+        }
+
+        private void UpdateTray()
+        {
+            if (view.IsVisible)
+            {
+                Render();
+            }
+            string s = EntryState();
+            tray.Icon = s == "running" ? iconRunning : s == "paused" ? iconPaused : iconIdle;
+            tray.Text = StatusLine(63);
+        }
+
+        private async Task Sync()
+        {
+            if (!store.Paired)
+            {
+                return;
+            }
+            ApiResult res = await api.Send(store.Server, store.Token, "GET", "/api/timer/state", null);
+            online = !res.Offline;
+            if (res.Status == 401)
+            {
+                Unpaired();
+                return;
+            }
+            if (res.Ok)
+            {
+                AdoptState(res.Data);
+            }
+        }
+
+        // ================================================================== once a second
+
+        private void OnTick()
+        {
+            DateTime now = DateTime.UtcNow;
+            if (!store.Paired)
+            {
+                return;
+            }
+
+            if (EntryState() == "running")
+            {
+                Measure(now);
+            }
+            else
+            {
+                minuteUtc = DateTime.MinValue;
+                ResetMinute();
+                // Nothing running here: ask once a minute, so a timer started on the website or in
+                // the extension shows up.
+                if ((now - lastSyncUtc).TotalSeconds >= 60)
+                {
+                    lastSyncUtc = now;
+                    var t = Sync();
+                }
+            }
+
+            if (now.Second % 5 == 0 || EntryState() != null)
+            {
+                tray.Text = StatusLine(63);
+            }
+
+            if (view.IsVisible)
+            {
+                Render();
+            }
+        }
+
+        private void Measure(DateTime now)
+        {
+            DateTime minute = Times.MinuteStart(now);
+            if (minute != minuteUtc)
+            {
+                if (minuteUtc != DateTime.MinValue && minute > minuteUtc)
+                {
+                    FinishMinute(minuteUtc);
+                }
+                minuteUtc = minute;
+                ResetMinute();
+            }
+
+            double sinceInput = Activity.SecondsSinceInput();
+            DateTime lastInputUtc = now.AddSeconds(-sinceInput);
+            if (!locked && lastInputUtc >= minuteUtc)
+            {
+                hadInput = true;
+            }
+
+            if ((now - micCheckedUtc).TotalSeconds >= 5)
+            {
+                micCheckedUtc = now;
+                micInUse = Activity.MicrophoneInUse();
+            }
+            bool audio = !locked && Activity.AudioPlaying();
+            bool meeting = now < manualMeetingUntilUtc;
+            hadAudio |= audio;
+            hadMic |= micInUse;
+            hadMeeting |= meeting;
+            if (audio || micInUse || meeting)
+            {
+                lastExemptUtc = now;
+            }
+
+            // A second of the program in front, while somebody is there (or listening, or on a call).
+            if (!locked && (sinceInput < 60 || audio || micInUse))
+            {
+                string program = Activity.ForegroundProgram();
+                if (program.Length > 0)
+                {
+                    int s;
+                    programSeconds.TryGetValue(program, out s);
+                    programSeconds[program] = s + 1;
+                }
+            }
+
+            // Said to the person in the window's "Right now" card: exactly what this minute records.
+            nowProgram = locked ? null : Activity.ForegroundProgram();
+            nowState = Classifier.State(!locked && sinceInput < 60, locked, micInUse, meeting, audio);
+
+            // The idle question.
+            DateTime idleSince = IdleClock.IdleSince(lastInputUtc, lastExemptUtc);
+            int promptAfter = (int)Json.Num(Json.Obj(state, "activity"), "idle_prompt_seconds", 120);
+            if (prompt == null && IdleClock.PromptDue(now, idleSince, locked, promptAfter))
+            {
+                ShowIdlePrompt(idleSince);
+            }
+        }
+
+        private void ResetMinute()
+        {
+            programSeconds.Clear();
+            hadInput = false;
+            hadAudio = false;
+            hadMic = false;
+            hadMeeting = false;
+        }
+
+        private void FinishMinute(DateTime minute)
+        {
+            var running = Running();
+            long entryId = (long)Json.Num(running, "id", 0);
+            if (entryId <= 0)
+            {
+                return;
+            }
+
+            string minuteState = Classifier.State(hadInput, locked && !hadInput, hadMic, hadMeeting, hadAudio);
+            var programs = Classifier.Programs(minuteState, programSeconds)
+                .Select(p => (object)new Dictionary<string, object> { { "name", p.Key }, { "seconds", p.Value } })
+                .ToArray();
+
+            queue.Add(entryId, new Dictionary<string, object>
+            {
+                { "minute", Times.Iso(minute) },
+                { "state", minuteState },
+                { "call_source", Classifier.CallSource(minuteState, hadMeeting) },
+                { "sites", new object[0] },
+                { "programs", programs },
+            });
+            store.SaveQueue(queue);
+
+            var t = Flush();
+        }
+
+        // ================================================================== sending
+
+        private async Task Flush()
+        {
+            if (flushing || !store.Paired)
+            {
+                return;
+            }
+            flushing = true;
+            try
+            {
+                foreach (string entryId in queue.Entries())
+                {
+                    for (int round = 0; round < 12; round++)
+                    {
+                        List<Dictionary<string, object>> batch = queue.Batch(entryId);
+                        if (batch.Count == 0)
+                        {
+                            break;
+                        }
+
+                        var running = Running();
+                        string uuid = Json.Str(running, "id") == entryId ? Json.Str(running, "client_uuid") : null;
+
+                        ApiResult res = await api.Send(store.Server, store.Token, "POST", "/api/timer/heartbeat", new Dictionary<string, object>
+                        {
+                            { "time_entry_id", long.Parse(entryId, CultureInfo.InvariantCulture) },
+                            { "client_uuid", string.IsNullOrEmpty(uuid) ? Guid.NewGuid().ToString() : uuid },
+                            { "client", "desktop" },
+                            { "samples", batch.ToArray() },
+                        });
+
+                        online = !res.Offline;
+                        if (res.Ok)
+                        {
+                            queue.Sent(entryId, batch.Count);
+                            AdoptState(res.Data);
+                            if (EntryState() == null)
+                            {
+                                queue.Drop(entryId);
+                                break;
+                            }
+                            continue;
+                        }
+                        if (res.Status == 409)
+                        {
+                            queue.Drop(entryId);
+                            AdoptState(Json.Obj(res.Data, "state"));
+                            break;
+                        }
+                        if (res.Status == 422)
+                        {
+                            queue.Sent(entryId, batch.Count);
+                            continue;
+                        }
+                        if (res.Status == 404)
+                        {
+                            queue.Drop(entryId);
+                            break;
+                        }
+                        if (res.Status == 401)
+                        {
+                            Unpaired();
+                            return;
+                        }
+                        // Offline, rate-limited or a server error: keep everything, the next minute retries.
+                        return;
+                    }
+                }
+            }
+            finally
+            {
+                store.SaveQueue(queue);
+                flushing = false;
+            }
+        }
+
+        // ================================================================== actions
+
+        private async Task<string> StartTask(long taskId, string project)
+        {
+            ApiResult started = await api.Send(store.Server, store.Token, "POST", "/api/timer/start", new Dictionary<string, object>
+            {
+                { "task_id", taskId },
+                { "client_uuid", Guid.NewGuid().ToString() },
+            });
+            online = !started.Offline;
+            if (started.Status == 401)
+            {
+                Unpaired();
+                return "This computer is no longer connected.";
+            }
+            if (!started.Ok)
+            {
+                return started.Offline ? "goodERP could not be reached." : (Json.Str(started.Data, "message") ?? "The timer could not start.");
+            }
+            store.LastProject = project;
+            store.Save();
+            lastExemptUtc = DateTime.UtcNow;
+            AdoptState(started.Data);
+            return null;
+        }
+
+        private async Task Act(string path)
+        {
+            long entryId = (long)Json.Num(Running(), "id", 0);
+            if (entryId <= 0)
+            {
+                return;
+            }
+            if (path == "/api/timer/stop" || path == "/api/timer/pause")
+            {
+                await Flush();
+            }
+            ApiResult res = await api.Send(store.Server, store.Token, "POST", path, new Dictionary<string, object> { { "time_entry_id", entryId } });
+            online = !res.Offline;
+            if (res.Status == 401)
+            {
+                Unpaired();
+                return;
+            }
+            lastExemptUtc = DateTime.UtcNow;
+            AdoptState(res.Ok ? res.Data : Json.Obj(res.Data, "state"));
+            if (res.Offline)
+            {
+                Balloon("goodERP Timer", "goodERP could not be reached. Try again in a moment.");
+            }
+        }
+
+        private void SetMeeting(bool on)
+        {
+            manualMeetingUntilUtc = on ? DateTime.UtcNow.AddMinutes(60) : DateTime.MinValue;
+            lastExemptUtc = DateTime.UtcNow;
+            Render();
+        }
+
+        private void OpenSite()
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(store.Server) { UseShellExecute = true });
+            }
+            catch (Exception)
+            {
+                Balloon("goodERP Timer", store.Server);
+            }
+        }
+
+        // ================================================================== the idle question
+
+        private void ShowIdlePrompt(DateTime idleSinceUtc)
+        {
+            long entryId = (long)Json.Num(Running(), "id", 0);
+            int minutes = (int)Math.Max(1, Math.Round((DateTime.UtcNow - idleSinceUtc).TotalMinutes));
+            string since = idleSinceUtc.ToLocalTime().ToString("h:mm tt", CultureInfo.CurrentCulture);
+
+            prompt = IdleDialog.Show(
+                "Are you still working?",
+                "Your goodERP timer is running, but the keyboard and mouse have not been used since " + since
+                + " (" + minutes + (minutes == 1 ? " minute" : " minutes") + "). What should happen to this time?",
+                false,
+                async delegate(string decision)
+                {
+                    prompt = null;
+                    // Answered or closed, the clock starts again from now.
+                    lastExemptUtc = DateTime.UtcNow;
+                    if (decision == null || entryId <= 0)
+                    {
+                        return;
+                    }
+                    ApiResult res = await api.Send(store.Server, store.Token, "POST", "/api/timer/idle-decision", new Dictionary<string, object>
+                    {
+                        { "time_entry_id", entryId },
+                        { "idle_from", Times.Iso(idleSinceUtc) },
+                        { "idle_to", Times.Iso(DateTime.UtcNow) },
+                        { "decision", decision },
+                    });
+                    AdoptState(res.Ok ? res.Data : Json.Obj(res.Data, "state"));
+                });
+        }
+
+        private void ShowAutoPausedPrompt(string pausedAtIso)
+        {
+            DateTime? at = Times.Parse(pausedAtIso);
+            string time = at.HasValue ? at.Value.ToLocalTime().ToString("h:mm tt", CultureInfo.CurrentCulture) : "";
+
+            prompt = IdleDialog.Show(
+                "Your timer is paused",
+                "goodERP paused your timer at " + time + " because nobody was at the computer. Resume it when you are back.",
+                true,
+                async delegate(string decision)
+                {
+                    prompt = null;
+                    lastExemptUtc = DateTime.UtcNow;
+                    if (decision == "resume")
+                    {
+                        await Act("/api/timer/resume");
+                    }
+                    else if (decision == "stop")
+                    {
+                        await Act("/api/timer/stop");
+                    }
+                });
+        }
+
+        // ================================================================== pairing
+
+        private async Task<string> Connect(string server, string code, string deviceName)
+        {
+            server = (server ?? "").Trim().TrimEnd('/');
+            bool local = server.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase) || server.StartsWith("http://127.0.0.1", StringComparison.Ordinal);
+            if (!server.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !local)
+            {
+                return "The server address must start with https://";
+            }
+
+            ApiResult res = await api.Send(server, null, "POST", "/api/extension/exchange", new Dictionary<string, object>
+            {
+                { "code", code },
+                { "device_name", string.IsNullOrEmpty(deviceName) ? "Windows on " + Environment.MachineName : deviceName },
+                { "install_uuid", store.InstallUuid },
+                { "client", "desktop" },
+            });
+
+            if (res.Offline)
+            {
+                return "goodERP could not be reached. Check the server address and your internet connection.";
+            }
+            if (res.Status == 422)
+            {
+                return "That code is wrong or has expired. Get a new one from your Profile in goodERP.";
+            }
+            if (res.Status == 403)
+            {
+                return "The timer app is for remote employees. Ask your administrator.";
+            }
+            if (res.Status == 429)
+            {
+                return "Too many tries. Wait a minute and try again.";
+            }
+            string token = Json.Str(res.Data, "token");
+            if (!res.Ok || string.IsNullOrEmpty(token))
+            {
+                return "Connecting failed (" + res.Status + ").";
+            }
+
+            store.Server = server;
+            store.DeviceName = deviceName;
+            store.Token = token;
+            store.UserName = Json.Str(Json.Obj(res.Data, "user"), "name");
+            store.Save();
+            Store.StartsWithWindows = true;
+            AdoptState(Json.Obj(res.Data, "state"));
+            Balloon("goodERP Timer is connected", "Start a timer here, on the goodERP website or in the extension — it is the same timer.");
+            var t = LoadTasks(true);
+            Render();
+            return null;
+        }
+
+        private async Task Disconnect()
+        {
+            await api.Send(store.Server, store.Token, "POST", "/api/extension/disconnect", null);
+            Unpaired();
+        }
+
+        private void Unpaired()
+        {
+            store.Token = null;
+            store.Save();
+            queue.Clear();
+            store.SaveQueue(queue);
+            state = null;
+            UpdateTray();
+            Render();
+            view.Show();
+            Balloon("goodERP Timer is disconnected", "Connect again with a new code from your Profile in goodERP.");
+        }
+
+        // ================================================================== Windows events
+
+        private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            if (e.Reason == SessionSwitchReason.SessionLock)
+            {
+                locked = true;
+            }
+            else if (e.Reason == SessionSwitchReason.SessionUnlock)
+            {
+                locked = false;
+                var t = Sync();
+            }
+        }
+
+        private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode == PowerModes.Resume)
+            {
+                var t = ResumeAfterSleep();
+            }
+        }
+
+        private async Task ResumeAfterSleep()
+        {
+            await Flush();
+            await Sync();
+        }
+
+        private void Balloon(string title, string text)
+        {
+            tray.BalloonTipTitle = title;
+            tray.BalloonTipText = text;
+            tray.BalloonTipIcon = ToolTipIcon.Info;
+            tray.ShowBalloonTip(8000);
+        }
+
+        private void Quit()
+        {
+            tick.Stop();
+            store.SaveQueue(queue);
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            tray.Visible = false;
+            tray.Dispose();
+            System.Windows.Application.Current.Shutdown();
+        }
+    }
+}

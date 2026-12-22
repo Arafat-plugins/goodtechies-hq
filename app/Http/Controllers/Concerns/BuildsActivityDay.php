@@ -103,6 +103,13 @@ trait BuildsActivityDay
         $hidden = array_values(array_filter($allSites, fn (array $site): bool => $site['seconds'] < self::SITE_MIN_SECONDS));
         $siteSeconds = array_sum(array_column($sites, 'seconds'));
 
+        // December 2026 issue list, phase 4: the programs the Windows timer app saw in front, with
+        // the same five-minute floor. Empty for anybody who does not run the app.
+        $allPrograms = $activity->programsFor($employee, $date);
+        $programs = array_values(array_filter($allPrograms, fn (array $p): bool => $p['seconds'] >= self::SITE_MIN_SECONDS));
+        $hiddenPrograms = array_values(array_filter($allPrograms, fn (array $p): bool => $p['seconds'] < self::SITE_MIN_SECONDS));
+        $programSeconds = array_sum(array_column($programs, 'seconds'));
+
         return [
             'date' => [
                 'value' => $date->toDateString(),
@@ -127,6 +134,15 @@ trait BuildsActivityDay
                 'count' => count($hidden),
                 'seconds' => (int) array_sum(array_column($hidden, 'seconds')),
                 'min_minutes' => intdiv(self::SITE_MIN_SECONDS, 60),
+            ],
+            'programs' => array_map(fn (array $p): array => [
+                'program' => $p['program'],
+                'seconds' => $p['seconds'],
+                'share' => $programSeconds === 0 ? 0 : (int) round($p['seconds'] / $programSeconds * 100),
+            ], $programs),
+            'programs_hidden' => [
+                'count' => count($hiddenPrograms),
+                'seconds' => (int) array_sum(array_column($hiddenPrograms, 'seconds')),
             ],
             // Polish 031: the month around this day, tracked time per date, for the calendar.
             'month' => $this->activityMonth($employee, $date),

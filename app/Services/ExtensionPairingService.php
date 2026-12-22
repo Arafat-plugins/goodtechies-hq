@@ -47,7 +47,7 @@ class ExtensionPairingService
     /**
      * @return array{token: string, device: Device}|array{refused: true}|null
      */
-    public function exchange(string $code, string $deviceName, string $installUuid): ?array
+    public function exchange(string $code, string $deviceName, string $installUuid, string $kind = 'extension'): ?array
     {
         $userId = Cache::pull("extension_pair:$code");
 
@@ -65,7 +65,7 @@ class ExtensionPairingService
             return ['refused' => true];
         }
 
-        return DB::transaction(function () use ($user, $deviceName, $installUuid): array {
+        return DB::transaction(function () use ($user, $deviceName, $installUuid, $kind): array {
             $user->devices()
                 ->active()
                 ->where('install_uuid', $installUuid)
@@ -79,7 +79,8 @@ class ExtensionPairingService
             $device = Device::query()->updateOrCreate(
                 ['user_id' => $user->id, 'install_uuid' => $installUuid],
                 [
-                    'kind' => 'extension',
+                    // `desktop` for the Windows timer app (December 2026 issue list, phase 4).
+                    'kind' => $kind === 'desktop' ? 'desktop' : 'extension',
                     'name' => $deviceName,
                     'token_id' => $token->accessToken->getKey(),
                     'paired_at' => now(),

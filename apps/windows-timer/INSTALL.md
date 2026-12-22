@@ -1,0 +1,24 @@
+# goodERP Timer for Windows — install (for remote employees)
+
+1. Get **goodERP-Timer.exe** from your administrator. Put it in your **Documents** folder (not Downloads,
+   which gets cleaned) and double-click it.
+2. Windows may say "Windows protected your PC". Click **More info → Run anyway**. (The app is not sold
+   in a store, so Windows does not know it yet.)
+3. The **Connect goodERP Timer** window opens. In goodERP, open **Profile → Connect timer extension →
+   Get a code**, paste the 8-character code, and click **Connect**.
+4. The goodERP icon is now next to the clock (click the **^** arrow if you do not see it; drag it onto the
+   taskbar to keep it visible). It starts by itself when Windows starts.
+5. Click the icon to open the goodERP Timer window → choose the **project** and the **task** → **Start**. The
+   window shows the running time, today's hours and what is being recorded right now. A green dot on the
+   tray icon means running, amber means paused. Closing the window keeps the timer running in the tray.
+
+The app, the website and the Chrome extension are **one timer**: start it in any of them.
+
+**What it records while the timer runs:** the name of the program in front (for example Microsoft Word),
+whether the keyboard or mouse is in use, whether sound is playing and whether the microphone is on. It
+never records window titles, file names, what you type, or screenshots.
+
+**If you are away for two minutes** it asks what to do with that time. If the computer sleeps or loses the
+internet for good, the timer stops at the last minute it was heard from, and the app tells you.
+
+To stop using it: icon → **Disconnect this computer**, then **Quit**, and delete the file.

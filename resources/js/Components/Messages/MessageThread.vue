@@ -20,7 +20,6 @@ import { DRAWER_FOOTER_INSET } from '@/Components/drawerFooter';
 import EmptyState from '@/Components/EmptyState.vue';
 import EmojiPicker from '@/Components/Messages/EmojiPicker.vue';
 import { rememberEmoji } from '@/Components/Messages/emoji';
-import MentionPicker from '@/Components/Messages/MentionPicker.vue';
 import MessageRow from '@/Components/Messages/MessageRow.vue';
 import { rememberThread } from '@/Components/Messages/opening';
 import { useTyping } from '@/Components/Messages/typing';
@@ -353,6 +352,123 @@ const fieldError = computed(() => pickedError.value ?? serverError.value);
 const micBlocked = computed(() => (picked.value === null ? null : 'Remove the attached file first'));
 const attachBlocked = computed(() => voiceActive.value);
 const stillRecording = computed(() => voiceActive.value && voiceClip.value === null);
+
+/** December 2026: the recorder, so Send can stop a running recording and post it. */
+const recorderEl = ref<InstanceType<typeof VoiceRecorder> | null>(null);
+
+/**
+ * December 2026 (Telegram-style composer): something to send — text or a file. While there is,
+ * the one round button is Send; while there is not, it is the microphone.
+ */
+const hasContent = computed(() => body.value.trim() !== '' || picked.value !== null);
+
+/* ---------------------------------------------------- @mentions typed inline (December 2026) */
+
+/**
+ * The client: *"should be remove mention button . only by using @ then will be show persons list"*.
+ * Typing `@` at the start of a word opens the people who can read this thread, filtered by what
+ * follows it; a tap (or ↑/↓ and Enter/Tab) puts `@Name ` in its place — `mentions.insert`, the
+ * same insertion the old picker used, so the server's `mentions[]` are unchanged.
+ */
+const mentionAt = ref<number | null>(null);
+const mentionQuery = ref('');
+const mentionActive = ref(0);
+
+const mentionSuggestions = computed<MessagePerson[]>(() => {
+    if (mentionAt.value === null) {
+        return [];
+    }
+
+    const query = mentionQuery.value.toLocaleLowerCase();
+
+    return (thread.value.mentionable ?? [])
+        .filter((person) => (person.name ?? '').toLocaleLowerCase().split(/\s+/).some((word) => word.startsWith(query)) || (person.name ?? '').toLocaleLowerCase().startsWith(query))
+        .slice(0, 6);
+});
+
+const mentionOpen = computed(() => mentionSuggestions.value.length > 0 && !voiceActive.value);
+
+function updateMentionQuery(): void {
+    const el = field();
+    const caret = el?.selectionStart ?? body.value.length;
+    const before = body.value.slice(0, caret);
+    const match = /(^|\s)@([\p{L}\p{N}._-]{0,30})$/u.exec(before);
+
+    if (match === null) {
+        mentionAt.value = null;
+        mentionQuery.value = '';
+
+        return;
+    }
+
+    const at = caret - match[2].length - 1;
+
+    if (mentionAt.value !== at || mentionQuery.value !== match[2]) {
+        mentionActive.value = 0;
+    }
+
+    mentionAt.value = at;
+    mentionQuery.value = match[2];
+}
+
+function chooseMention(person: MessagePerson): void {
+    const at = mentionAt.value;
+
+    if (at === null) {
+        return;
+    }
+
+    // Take out the typed `@que`, then insert `@Name ` where it stood.
+    body.value = body.value.slice(0, at) + body.value.slice(at + 1 + mentionQuery.value.length);
+    mentionAt.value = null;
+    mentionQuery.value = '';
+
+    const el = field();
+
+    mentions.insert(person, at);
+
+    void Promise.resolve().then(() => {
+        el?.focus();
+
+        const caret = Math.min(body.value.length, at + (person.name ?? '').length + 2);
+
+        el?.setSelectionRange?.(caret, caret);
+        grow();
+    });
+}
+
+/** ↑/↓ move, Enter/Tab choose, Escape closes. Returns true when it handled the key. */
+function onMentionKey(event: KeyboardEvent): boolean {
+    if (!mentionOpen.value) {
+        return false;
+    }
+
+    const count = mentionSuggestions.value.length;
+
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        mentionActive.value = (mentionActive.value + (event.key === 'ArrowDown' ? 1 : count - 1)) % count;
+
+        return true;
+    }
+
+    if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+        event.preventDefault();
+        chooseMention(mentionSuggestions.value[mentionActive.value] ?? mentionSuggestions.value[0]);
+
+        return true;
+    }
+
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        mentionAt.value = null;
+
+        return true;
+    }
+
+    return false;
+}
 
 /** The textarea grows with what is typed and then scrolls inside itself. */
 const COMPOSER_MAX_PX = 160;
@@ -698,6 +814,7 @@ const typing = useTyping(
 );
 
 function onComposerInput(): void {
+    updateMentionQuery();
     grow();
     typing.noteTyping(body.value.trim() !== '');
 }
@@ -1158,6 +1275,15 @@ function cancelReply(): void {
 
 /** Esc in an empty composer drops the reply; with text in it, Esc does nothing here. */
 function onComposerEscape(event: KeyboardEvent): void {
+    // December 2026: Escape closes the @ list and nothing else.
+    if (mentionOpen.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        mentionAt.value = null;
+
+        return;
+    }
+
     if (replyingTo.value === null || body.value !== '') {
         return;
     }
@@ -1246,6 +1372,11 @@ onBeforeUnmount(() => {
  */
 function onEnter(event: KeyboardEvent): void {
     if (event.isComposing) {
+        return;
+    }
+
+    // December 2026: with the @ list open, Enter chooses the person (onMentionKey did it).
+    if (mentionAt.value !== null && mentionOpen.value) {
         return;
     }
 
@@ -2117,9 +2248,17 @@ function post(): void {
         return;
     }
 
-    // Enter is still a send, and it must not send half a sentence out from under a recording
-    // that is still running. Stop it first; the clip is then a press away.
+    // December 2026 (the client: *"while record the send button is not work"*): Send — the button,
+    // Enter, or letting go of a held mic — stops a running recording and sends it, as Telegram
+    // and WhatsApp do. The clip arrives a moment later; then this posts it.
     if (stillRecording.value) {
+        void recorderEl.value?.finish().then((clip) => {
+            if (clip !== null) {
+                voiceClip.value = clip;
+                post();
+            }
+        });
+
         return;
     }
 
@@ -2915,6 +3054,31 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                 <!-- Polish 047: Discord-style formatting for the selected words. -->
                 <FormatToolbar v-if="hasSelection && !voiceActive" @format="applyFormat" />
 
+                <!--
+                    December 2026: typing @ lists the people who can read this thread (the @ button
+                    is gone). A tap — or ↑/↓ and Enter/Tab — puts @Name in the message; mousedown is
+                    prevented so the textarea keeps the caret.
+                -->
+                <div
+                    v-if="mentionOpen"
+                    role="listbox"
+                    aria-label="People to mention"
+                    class="mb-1 flex max-h-56 flex-col overflow-y-auto rounded-xl bg-popover p-1 text-popover-foreground shadow-overlay"
+                >
+                    <button
+                        v-for="(person, index) in mentionSuggestions"
+                        :key="person.id"
+                        type="button"
+                        role="option"
+                        :aria-selected="index === mentionActive"
+                        :class="cn('flex min-h-10 items-center rounded-lg px-3 text-left text-sm', index === mentionActive ? 'bg-accent text-accent-foreground' : 'hover:bg-accent')"
+                        @mousedown.prevent
+                        @click="chooseMention(person)"
+                    >
+                        <span class="truncate font-medium">@{{ person.name }}</span>
+                    </button>
+                </div>
+
                 <div
                     v-if="composerPinned"
                     data-testid="composer-pill"
@@ -2963,42 +3127,42 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                         @input="onComposerInput(); trackSelection()"
                         @keydown.enter="onEnter"
                         @keydown.esc="onComposerEscape"
-                        @keydown="onFormatKey"
+                        @keydown="onMentionKey($event) || onFormatKey($event)"
+                        @click="updateMentionQuery"
                         @select="trackSelection"
                         @keyup="trackSelection"
                         @mouseup="trackSelection"
                         @blur="onComposerBlur"
                     />
 
-                    <EmojiPicker :disabled="posting" @pick="insertEmoji" />
+                    <!-- December 2026: phones have emoji on the keyboard; the button is for computers. -->
+                    <span class="hidden sm:contents"><EmojiPicker :disabled="posting" @pick="insertEmoji" /></span>
 
                     <VoiceRecorder
+                        ref="recorderEl"
                         v-model:clip="voiceClip"
                         v-model:active="voiceActive"
                         :disabled="posting"
                         :blocked="micBlocked"
-                    />
-
-                    <MentionPicker
-                        :people="thread.mentionable"
-                        :disabled="posting"
-                        @pick="mention"
+                        :hide-button="hasContent"
+                        @release-send="post"
                     />
 
                     <TooltipProvider :delay-duration="150">
                         <Tooltip>
                             <TooltipTrigger as-child>
                                 <Button
+                                    v-show="hasContent || voiceActive"
                                     type="submit"
                                     size="icon-sm"
                                     class="shrink-0 rounded-full"
-                                    :disabled="posting || stillRecording"
-                                    :aria-label="stillRecording ? 'Send (unavailable while recording)' : posting ? 'Sending' : 'Send'"
+                                    :disabled="posting"
+                                    :aria-label="stillRecording ? 'Stop and send the voice message' : posting ? 'Sending' : 'Send'"
                                 >
                                     <Send aria-hidden="true" />
                                 </Button>
                             </TooltipTrigger>
-                            <TooltipContent>{{ stillRecording ? 'Stop recording first' : 'Send' }}</TooltipContent>
+                            <TooltipContent>{{ stillRecording ? 'Stop and send' : 'Send' }}</TooltipContent>
                         </Tooltip>
                     </TooltipProvider>
                 </div>
@@ -3062,7 +3226,8 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                             @input="onComposerInput(); trackSelection()"
                             @keydown.enter="onEnter"
                             @keydown.esc="onComposerEscape"
-                            @keydown="onFormatKey"
+                            @keydown="onMentionKey($event) || onFormatKey($event)"
+                            @click="updateMentionQuery"
                             @select="trackSelection"
                             @keyup="trackSelection"
                             @mouseup="trackSelection"
@@ -3074,33 +3239,31 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                             (`min-w-0 flex-1 basis-40`) while it is hidden, and the mic button. On
                             a browser that cannot record, both roots are nothing.
                         -->
-                        <EmojiPicker v-show="!voiceActive" :disabled="posting" @pick="insertEmoji" />
+                        <!-- December 2026: phones have emoji on the keyboard; the button is for computers. -->
+                        <span v-show="!voiceActive" class="hidden sm:contents"><EmojiPicker :disabled="posting" @pick="insertEmoji" /></span>
 
                         <VoiceRecorder
+                            ref="recorderEl"
                             v-model:clip="voiceClip"
                             v-model:active="voiceActive"
                             :disabled="posting"
                             :blocked="micBlocked"
-                        />
-
-                        <MentionPicker
-                            v-show="!voiceActive"
-                            :people="thread.mentionable"
-                            :disabled="posting"
-                            labelled
-                            @pick="mention"
+                            :hide-button="hasContent"
+                            @release-send="post"
                         />
                     </div>
 
                     <!--
-                        Held while the microphone is open: nothing is uploaded mid-recording, and
-                        Enter is blocked on the same condition so the shortcut cannot get round it.
+                        December 2026 (Telegram-style): the one round button is Send while there is
+                        something to send, and the mic (inside the row) otherwise. While recording,
+                        Send stops the recording and sends it.
                     -->
                     <Button
+                        v-show="hasContent || voiceActive"
                         type="submit"
                         class="m-1 size-10 shrink-0 self-end rounded-full p-0"
-                        :disabled="posting || stillRecording"
-                        :aria-label="stillRecording ? 'Send (unavailable while recording)' : posting ? 'Sending' : 'Send'"
+                        :disabled="posting"
+                        :aria-label="stillRecording ? 'Stop and send the voice message' : posting ? 'Sending' : 'Send'"
                     >
                         <Send aria-hidden="true" />
                     </Button>

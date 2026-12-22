@@ -474,6 +474,33 @@ class TimerService
         );
     }
 
+    public static function desktopAliveKey(int $employeeId): string
+    {
+        return "timer-desktop-alive:{$employeeId}";
+    }
+
+    /**
+     * The Windows timer app just checked in (December 2026 issue list, phase 4). While it is alive
+     * the state says so (`activity.desktop_alive`), and the Chrome extension leaves the idle prompt
+     * to it, so the person is asked once and not twice.
+     */
+    public function markDesktopAlive(Employee $employee, ?Carbon $at = null): void
+    {
+        Cache::put(
+            self::desktopAliveKey((int) $employee->getKey()),
+            ($at ?? Carbon::now())->toIso8601String(),
+            self::EXTENSION_ALIVE_SECONDS,
+        );
+    }
+
+    public function desktopAlive(Employee $employee, ?Carbon $now = null): bool
+    {
+        $raw = Cache::get(self::desktopAliveKey((int) $employee->getKey()));
+
+        return is_string($raw)
+            && Carbon::parse($raw)->addSeconds(self::EXTENSION_ALIVE_SECONDS)->greaterThan($now ?? Carbon::now());
+    }
+
     private function extensionAlive(int $employeeId, Carbon $now): bool
     {
         $raw = Cache::get(self::extensionAliveKey($employeeId));

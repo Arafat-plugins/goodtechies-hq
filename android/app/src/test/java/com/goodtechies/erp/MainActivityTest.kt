@@ -196,12 +196,14 @@ class MainActivityTest {
     }
 
     @Test
-    fun `the manifest asks for the microphone and not the camera`() {
+    fun `the manifest asks for the microphone, the audio settings it needs, and not the camera`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
         val declared = info.requestedPermissions?.toList().orEmpty()
 
         assertTrue(declared.contains(Manifest.permission.RECORD_AUDIO))
+        // 1.0.8: without it the WebView cannot start the recording ("used by another app").
+        assertTrue(declared.contains(Manifest.permission.MODIFY_AUDIO_SETTINGS))
         assertFalse(declared.contains(Manifest.permission.CAMERA))
     }
 }

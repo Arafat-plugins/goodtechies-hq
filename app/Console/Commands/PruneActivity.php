@@ -27,8 +27,10 @@ class PruneActivity extends Command
 
         $samples = $this->prune('activity_samples', $cutoff);
         $sites = $this->prune('activity_sites', $cutoff);
+        // December 2026 issue list, phase 4: the Windows app's programs keep the same retention.
+        $programs = $this->prune('activity_programs', $cutoff);
 
-        $this->info(sprintf('Pruned %d activity samples and %d activity sites.', $samples, $sites));
+        $this->info(sprintf('Pruned %d activity samples, %d activity sites and %d activity programs.', $samples, $sites, $programs));
 
         return self::SUCCESS;
     }

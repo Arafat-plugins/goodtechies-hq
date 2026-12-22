@@ -48,6 +48,13 @@ class HeartbeatController extends Controller
         // closed goodERP tab must not stop this employee's timer (`TimerService::stopLeft`).
         $this->timer->markExtensionAlive($employee);
 
+        // December 2026 issue list, phase 4: the Windows timer app uses this same endpoint.
+        $desktop = $request->client() === 'desktop';
+
+        if ($desktop) {
+            $this->timer->markDesktopAlive($employee);
+        }
+
         $minutes = array_map(
             fn (array $sample): Carbon => Carbon::parse((string) $sample['minute']),
             $request->samples(),
@@ -67,7 +74,11 @@ class HeartbeatController extends Controller
 
         $this->timer->heartbeat($entry, $this->timer->checkInFor($minutes));
 
-        $result = $this->activity->storeSamples($entry, $request->samples(), ActivityService::SOURCE_EXTENSION);
+        $result = $this->activity->storeSamples(
+            $entry,
+            $request->samples(),
+            $desktop ? ActivityService::SOURCE_DESKTOP : ActivityService::SOURCE_EXTENSION,
+        );
 
         $this->idle->apply($entry->fresh(), Carbon::now());
 

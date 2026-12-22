@@ -73,9 +73,20 @@ const props = withDefaults(
          * so, and does nothing: hiding it would make the mic vanish when you attach a file.
          */
         blocked?: string | null;
+        /**
+         * Messaging polish (December 2026): the composer has text or a file, so its one round
+         * button is Send and the mic steps aside, Telegram-style. Never while recording.
+         */
+        hideButton?: boolean;
     }>(),
-    { disabled: false, blocked: null },
+    { disabled: false, blocked: null, hideButton: false },
 );
+
+/**
+ * December 2026: a press held to record and then released asks the composer to SEND, as in
+ * Telegram and WhatsApp — the composer calls `finish()` and posts the clip.
+ */
+const emit = defineEmits<{ 'release-send': [] }>();
 
 /** The finished recording, handed to the composer. The composer nulls it after it is sent. */
 const clip = defineModel<VoiceClip | null>('clip', { default: null });
@@ -228,6 +239,15 @@ function onPointerUp(): void {
         return;
     }
 
+    // The microphone is still opening — on the first press Android asks for permission, and the
+    // finger lifts while the question is on screen. That was not a hold: stay recording (latched),
+    // and Stop or Send ends it.
+    if (voice.state.value === 'starting') {
+        pressAt = 0;
+
+        return;
+    }
+
     if (pressAt === 0) {
         // A press that began while already recording, or on the preview's *Record again*.
         if (recording.value && voice.seconds.value > 0) {
@@ -242,7 +262,14 @@ function onPointerUp(): void {
     pressAt = 0;
 
     if (held >= HOLD_MS) {
-        voice.stop();
+        // December 2026: hold, speak, let go — sent. Under a second is a slip of the finger.
+        if (voice.seconds.value < 1) {
+            voice.cancel();
+
+            return;
+        }
+
+        emit('release-send');
     }
 
     // Under HOLD_MS it was a click: stay recording. The button is Stop now.
@@ -269,6 +296,33 @@ function onClick(): void {
 
     void voice.start();
 }
+
+/**
+ * December 2026: Send pressed while recording. Stops the recording and resolves with the clip once
+ * it is ready (or `null` if nothing usable was recorded); a clip already in preview resolves at once.
+ */
+function finish(): Promise<VoiceClip | null> {
+    if (previewing.value) {
+        return Promise.resolve(voice.clip.value);
+    }
+
+    if (!recording.value) {
+        return Promise.resolve(null);
+    }
+
+    return new Promise((resolve) => {
+        const stopWatching = watch(voice.state, (state) => {
+            if (state === 'preview' || state === 'idle') {
+                stopWatching();
+                resolve(state === 'preview' ? voice.clip.value : null);
+            }
+        });
+
+        voice.stop();
+    });
+}
+
+defineExpose({ finish });
 
 function onWindowKey(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || !recording.value) {
@@ -483,7 +537,7 @@ onBeforeUnmount(() => {
     -->
     <p v-if="drawn" class="sr-only" aria-live="polite" aria-atomic="true">{{ status }}</p>
 
-    <TooltipProvider v-if="drawn" :delay-duration="150">
+    <TooltipProvider v-if="drawn && (!hideButton || recording || previewing)" :delay-duration="150">
         <Tooltip>
             <TooltipTrigger as-child>
                 <Button
@@ -494,7 +548,8 @@ onBeforeUnmount(() => {
                     :aria-disabled="blocked !== null || undefined"
                     :aria-label="micLabel"
                     :aria-describedby="recording ? timerId : undefined"
-                    :class="cn('size-8 rounded-full sm:size-9', !recording && 'text-muted-foreground hover:text-foreground', blocked !== null && 'opacity-50')"
+                    :class="cn('size-8 touch-none select-none rounded-full [-webkit-touch-callout:none] sm:size-9', !recording && 'text-muted-foreground hover:text-foreground', blocked !== null && 'opacity-50')"
+                    @contextmenu.prevent
                     @pointerdown="onPointerDown"
                     @pointerup="onPointerUp"
                     @pointercancel="voice.cancel()"

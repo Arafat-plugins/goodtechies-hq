@@ -395,6 +395,11 @@ async function maybePrompt(override = null) {
     if (!s.token || !isRunning(s)) {
         return;
     }
+    // December 2026 issue list, phase 4: the goodERP Timer app for Windows is running for this
+    // person and asks the idle question itself — one question, not two.
+    if (s.state?.activity?.desktop_alive === true) {
+        return;
+    }
     const clock = idleClock({
         lastInputAt: s.lastInputAt,
         lastExemptAt: s.lastExemptAt,
