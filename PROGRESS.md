@@ -678,6 +678,7 @@ would cost:
 | --- | --- | --- | --- |
 | 2026-09-17 | `1ac6aa6` (kit tested at `7245aeb` + kit) | Fresh Ubuntu 24.04 **container** (not the VPS): `deploy/test/run-install-test.sh` | PASS 7/7: /login 200, / 302, 5 users, audit_logs `ar`, hq-queue RUNNING, production env, shellcheck. See `docs/runbooks/install-log-2026-09-17.md` |
 | 2026-12-20 | `d9b30c8` | **Contabo VPS** `vmi3841934`, 77.216.164.166 - moved from the old VPSDime server (no longer used) | Fresh install, then the old server's data moved with the old site in maintenance: 71 tables / 62,959 rows identical, APP_KEY identical, 1,279 files identical, Firebase key, Reverb + queue RUNNING. DNS `erp` A record -> 77.216.164.166 (TTL 300). https with the old server's Let's Encrypt account and certificate (a new account failed: "JWS account not found"). `deploy-live.bat` deploys here. |
+| 2026-12-22 | `ad075b0` | Contabo VPS via `deploy-live.bat` | December issue list phases 1–4 + the phone message box: migration `2026_12_22_0001_desktop_timer_programs` ran, HTTP 200, hq-queue + hq-reverb RUNNING, backup `goodtechies_hq-2026-12-22-080514-before-ad075b0.dump` verified. Checked after: `/holidays` and `/live/unread` answer (302 to sign-in), `/api/extension/exchange` takes `client: desktop`. |
 
 ---
 
@@ -1562,7 +1563,7 @@ starts only on the client's go.
 | 2 | **Remote timer stops by itself** | Decision 12-80: closing the last goodERP tab stops every open entry after `LEAVING_GRACE_SECONDS` = 30 s unless a heartbeat lands after the mark — the extension beats once a minute, so it loses roughly half the time. Also the 5-min heartbeat timeout (sleep, network) and the 5-min idle auto-pause. First read the live flags (`TimerFlag` reasons) to see which one fires | ✅ built 22 Dec 2026 — see below |
 | 3 | **Android: voice and media cannot be sent** → a Kotlin WebView shell (mic, camera, file chooser, downloads, existing FCM push), APK 1.0.7 | Very likely the phones run `WebViewFallbackActivity` (Chrome did not take over within 8 s): it has no file chooser and no microphone permission, and the manifest has no `RECORD_AUDIO`. Not yet confirmed on a phone. A full native rewrite was advised against (every screen twice) | ✅ APK 1.0.7 built 22 Dec 2026 — see below |
 | 4 | **Windows timer app** for remote staff, naming the program in front instead of "Outside Chrome" | A Chrome extension cannot see other programs. Decision 13-01: C# / .NET tray app on the existing extension API; screenshots stay off | ✅ built 22 Dec 2026 — see below |
-| 5 | **iPhone app** (asked 22 Dec 2026) | No Mac on this PC; the client wants a native app for the team's own iPhones, no App Store (decision 13-02) | 🔄 code + cloud build written 22 Dec 2026 — first build needs a push |
+| 5 | **iPhone app** (asked 22 Dec 2026) | No Mac on this PC; the client wants a native app for the team's own iPhones, no App Store (decision 13-02) | ✅ built 22 Dec 2026 (unsigned .ipa on GitHub) — install with Sideloadly/AltStore |
 
 ### Phase 1 — built 22 Dec 2026 ✅
 
@@ -1686,14 +1687,17 @@ Android app, the iPhone app and browsers with the next deploy, no new APK:
   closed, caret kept, mic → Send; at 1024 px Attach / Emoji / Record. `vue-tsc` clean, `npm run test:js` 130/130.
   Recording itself not exercised here (no microphone in the test browser) — try it on the phone.
 
-### Phase 5 — iPhone app, code written 22 Dec 2026 🔄 (decision 13-02)
+### Phase 5 — iPhone app, built 22 Dec 2026 ✅ (decision 13-02)
 
 - `ios/`: Swift/UIKit, one WKWebView screen with the Android 1.0.7 behaviour (microphone for goodERP only, file
   input with Photo Library / Take Photo / Choose File, downloads → share sheet, JS alert/confirm/prompt, other sites
   outside, swipe back, pull to reload). `SitePolicy.swift` + `swift test` (5 tests). `ios/README.md` has the install
   steps.
 - Built by `.github/workflows/ios.yml` on GitHub's macOS runner (public repo only) → artifact `goodERP-unsigned.ipa`.
-  **Not compiled yet**: the first run happens on the next push; expect a fix round if Xcode objects to anything.
+  First run (fabab72) never started — GitHub had no macos-15 machine for 15 minutes and cancelled it; the workflow now
+  uses `macos-latest`. Run 50996760833 (2bc290b): `swift test`, XcodeGen, `xcodebuild` and packaging all green on the
+  first compile → artifact `goodERP-ios-unsigned` (121 KB, kept until 2027-01-21; download needs a GitHub sign-in).
+  Not yet installed on a real iPhone.
 - Install: Sideloadly / AltStore on the Windows PC with the person's own Apple ID — 7-day re-sign, no notifications.
   The paid account ($99/yr) removes both limits.
 - **When shipped:** people who used 1.0.6 through Chrome sign in once in 1.0.7 (the app's WebView keeps its own
