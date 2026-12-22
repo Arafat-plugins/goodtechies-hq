@@ -29,7 +29,7 @@ final class GoodErpUITests: XCTestCase {
         return app
     }
 
-    private func web(_ app: XCUIApplication) -> XCUIElement {
+    private func page(_ app: XCUIApplication) -> XCUIElement {
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: 30), "the web view never appeared")
         return web
@@ -67,7 +67,7 @@ final class GoodErpUITests: XCTestCase {
     }
 
     private func signInPage(_ app: XCUIApplication) -> Bool {
-        let web = web(app)
+        let web = page(app)
         let signIn = web.buttons["Sign in"].firstMatch
         return signIn.waitForExistence(timeout: 60)
     }
@@ -84,7 +84,7 @@ final class GoodErpUITests: XCTestCase {
         setDark(false)
         let app = launch(testPage: false)
         XCTAssertTrue(signInPage(app), "erp.goodtechies.com did not show its sign-in page in the app")
-        let web = web(app)
+        let web = page(app)
         XCTAssertTrue(web.textFields.firstMatch.exists || web.otherElements["Email"].exists, "no email field on the sign-in page")
         snap("1 sign-in (light)")
 
@@ -103,7 +103,7 @@ final class GoodErpUITests: XCTestCase {
     func test2_PullToReloadKeepsThePage() {
         let app = launch(testPage: false)
         XCTAssertTrue(signInPage(app))
-        let web = web(app)
+        let web = page(app)
         web.swipeDown()
         sleep(3)
         XCTAssertTrue(web.buttons["Sign in"].firstMatch.waitForExistence(timeout: 30), "pull to reload lost the page")
@@ -113,7 +113,7 @@ final class GoodErpUITests: XCTestCase {
 
     func test3_AlertConfirmPrompt() {
         let app = launch(testPage: true)
-        let web = web(app)
+        let web = page(app)
         snap("4 test page")
 
         button(web, "Show alert").tap()
@@ -149,7 +149,7 @@ final class GoodErpUITests: XCTestCase {
 
     func test4_GoodErpLinksStayInsideOtherSitesOpenInSafari() {
         let app = launch(testPage: true)
-        let web = web(app)
+        let web = page(app)
 
         web.links["Open goodERP in a new window"].firstMatch.tap()
         XCTAssertTrue(web.buttons["Sign in"].firstMatch.waitForExistence(timeout: 60), "a goodERP target=_blank link did not open inside the app")
@@ -157,7 +157,7 @@ final class GoodErpUITests: XCTestCase {
         snap("8 goodERP link stays inside")
 
         let app2 = launch(testPage: true)
-        let web2 = web(app2)
+        let web2 = page(app2)
         web2.links["Open another site"].firstMatch.tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "another site did not open in Safari")
@@ -169,7 +169,7 @@ final class GoodErpUITests: XCTestCase {
 
     func test5_AttachAFileOffersPhotosAndFiles() {
         let app = launch(testPage: true)
-        let web = web(app)
+        let web = page(app)
         button(web, "Attach a file").tap()
 
         // iOS's own menu for a file input: Photo Library / Take Photo / Choose File (the camera
@@ -191,7 +191,7 @@ final class GoodErpUITests: XCTestCase {
 
     func test6_DownloadsOpenTheShareSheet() {
         let app = launch(testPage: true)
-        let web = web(app)
+        let web = page(app)
         button(web, "Download a file").tap()
 
         let sheet = app.otherElements["ActivityListView"].firstMatch
@@ -204,7 +204,7 @@ final class GoodErpUITests: XCTestCase {
 
     func test7_MicrophoneForGoodErpOnlyAndNeverTheCamera() {
         let app = launch(testPage: true)
-        let web = web(app)
+        let web = page(app)
 
         // iOS asks once for the microphone; allow it, as a person recording a voice message would.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
