@@ -106,25 +106,25 @@ namespace GoodErpTimer
     /// </summary>
     public static class Classifier
     {
-        public static string State(bool hadInput, bool locked, bool micInUse, bool manualMeeting, bool audioPlaying)
+        /// <summary>
+        /// What a minute was. `present` is the quiet before idle begins (IdleClock.Begins) and `appWorking` a
+        /// program at work with nobody typing (a render, an upload, a build): both are work, not idle.
+        /// </summary>
+        public static string State(bool hadInput, bool micInUse, bool manualMeeting, bool mediaPlaying, bool appWorking, bool present)
         {
             if (hadInput)
             {
                 return "active";
             }
-            if (locked)
-            {
-                return "idle";
-            }
             if (manualMeeting || micInUse)
             {
                 return "call";
             }
-            if (audioPlaying)
+            if (mediaPlaying)
             {
                 return "media";
             }
-            return "idle";
+            return appWorking || present ? "active" : "idle";
         }
 
         public static string CallSource(string state, bool manualMeeting)
@@ -171,9 +171,55 @@ namespace GoodErpTimer
             return lastInputUtc > lastExemptUtc ? lastInputUtc : lastExemptUtc;
         }
 
-        public static bool PromptDue(DateTime nowUtc, DateTime idleSinceUtc, bool locked, int promptSeconds)
+        /// <summary>
+        /// When idle time begins: `afterSeconds` (5 minutes) of nothing at all. The minutes before that are
+        /// work, and the idle clock counts from here (the client, 23 Dec 2026: "idle time count hobe 5
+        /// minute theke").
+        /// </summary>
+        public static DateTime Begins(DateTime quietSinceUtc, int afterSeconds)
         {
-            return !locked && (nowUtc - idleSinceUtc).TotalSeconds >= promptSeconds;
+            return quietSinceUtc.AddSeconds(Math.Max(30, afterSeconds));
+        }
+
+        public static bool PromptDue(DateTime nowUtc, DateTime idleBeginsUtc, bool locked)
+        {
+            return !locked && nowUtc >= idleBeginsUtc;
+        }
+    }
+
+    /// <summary>
+    /// Is a program working by itself? Measured over half a minute, for the open programs and what they
+    /// started: half a processor core kept busy, or a megabyte a second read, written or sent.
+    /// </summary>
+    public static class Workload
+    {
+        public const double BusyCore = 0.5;
+        public const double BytesPerSecond = 1024 * 1024;
+
+        public static bool IsWorking(double processorSeconds, double bytes, double elapsedSeconds)
+        {
+            return elapsedSeconds > 0
+                && (processorSeconds / elapsedSeconds >= BusyCore || bytes / elapsedSeconds >= BytesPerSecond);
+        }
+
+        /// <summary>The processes `roots` started, however deep, with the roots themselves.</summary>
+        public static HashSet<uint> Family(IEnumerable<uint> roots, IDictionary<uint, uint> parentOf)
+        {
+            var family = new HashSet<uint>(roots);
+            bool grew = true;
+            while (grew)
+            {
+                grew = false;
+                foreach (var pair in parentOf)
+                {
+                    if (pair.Key != pair.Value && !family.Contains(pair.Key) && family.Contains(pair.Value))
+                    {
+                        family.Add(pair.Key);
+                        grew = true;
+                    }
+                }
+            }
+            return family;
         }
     }
 

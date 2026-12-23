@@ -23,11 +23,13 @@
 The app, the website and the Chrome extension are **one timer**: start it in any of them.
 
 **What it records while the timer runs:** the name of the program in front (for example Microsoft Word),
-whether the keyboard or mouse is in use, whether sound is playing and whether the microphone is on. It
+whether the keyboard or mouse is in use, whether sound or a video is playing, whether the microphone is on, and
+how busy the open programs keep the computer. It
 never records window titles, file names, what you type, or screenshots.
 
-**If you are away for two minutes** the window comes up and counts the idle time. Choose **Keep time**,
-**Discard time**, **It was a meeting** or **End day**. After about five minutes the timer pauses by itself; press
+**After five minutes with nobody at the computer** the window comes up and counts the idle time. A video, a
+call, or a program working by itself (a render, an upload) is not idle. Choose **Keep time**,
+**Discard time**, **It was a meeting** or **End day**. After about ten idle minutes the timer pauses by itself; press
 **Back to work** when you return. If the computer sleeps or loses the
 internet for good, the timer stops at the last minute it was heard from, and the app tells you.
 

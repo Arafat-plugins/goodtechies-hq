@@ -2,12 +2,15 @@
 //   * the PROGRAM in front (its name only — never the window's title, a file or a path)
 //   * when the keyboard or mouse was last used
 //   * whether sound is playing (a video, a call) — the default speaker's level
+//   * whether a video is on the screen, with or without sound — a player keeps the screen on
+//   * whether an open program is working by itself (a render, an upload, a build) — processor and disk use
 //   * whether any program is using the microphone right now (a call in Zoom, Teams, WhatsApp…)
 // Every reading is best-effort: a failure reads as "not known" and never stops the timer.
 
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
@@ -16,6 +19,198 @@ namespace GoodErpTimer
 {
     internal static class Activity
     {
+        // ------------------------------------------------------------------ a video on the screen
+
+        [DllImport("powrprof.dll")]
+        private static extern uint CallNtPowerInformation(int level, IntPtr input, uint inputSize, out uint output, uint outputSize);
+
+        /// <summary>A program is keeping the screen on: what browsers and players do while a video plays.</summary>
+        public static bool ScreenKeptOn()
+        {
+            try
+            {
+                uint state;
+                return CallNtPowerInformation(16 /* SystemExecutionState */, IntPtr.Zero, 0, out state, 4) == 0 && (state & 2 /* ES_DISPLAY_REQUIRED */) != 0;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        // ------------------------------------------------------------------ a program working by itself
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct ProcessEntry
+        {
+            public uint Size;
+            public uint Usage;
+            public uint ProcessId;
+            public IntPtr HeapId;
+            public uint ModuleId;
+            public uint Threads;
+            public uint ParentProcessId;
+            public int Priority;
+            public uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string File;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct IoCounters
+        {
+            public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool Process32FirstW(IntPtr snapshot, ref ProcessEntry entry);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool Process32NextW(IntPtr snapshot, ref ProcessEntry entry);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool GetProcessIoCounters(IntPtr process, out IoCounters counters);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowTextLength(IntPtr hWnd);
+
+        /// <summary>Windows' own surfaces: always there, and never somebody's work.</summary>
+        private static readonly HashSet<string> NotPrograms = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "explorer.exe", "ApplicationFrameHost.exe", "TextInputHost.exe", "ShellExperienceHost.exe", "StartMenuExperienceHost.exe",
+            "SearchHost.exe", "SearchApp.exe", "LockApp.exe", "SystemSettings.exe",
+        };
+
+        private static Dictionary<uint, double[]> usageBefore;
+        private static DateTime usageAt;
+        private static bool working;
+
+        /// <summary>
+        /// Is an open program (one with a window, and whatever it started) busy by itself? Only totals of
+        /// processor time and bytes are read, never what a program is doing. Asked every second, measured
+        /// every half minute.
+        /// </summary>
+        public static bool ProgramWorking()
+        {
+            DateTime now = DateTime.UtcNow;
+            double elapsed = (now - usageAt).TotalSeconds;
+            if (usageBefore != null && elapsed < 30)
+            {
+                return working;
+            }
+            try
+            {
+                Dictionary<uint, double[]> usage = Usage();
+                double processor = 0;
+                double bytes = 0;
+                if (usageBefore != null && elapsed < 90)
+                {
+                    foreach (var pair in usage)
+                    {
+                        double[] before;
+                        if (usageBefore.TryGetValue(pair.Key, out before) && before[2] == pair.Value[2])
+                        {
+                            processor += Math.Max(0, pair.Value[0] - before[0]);
+                            bytes += Math.Max(0, pair.Value[1] - before[1]);
+                        }
+                    }
+                }
+                working = Workload.IsWorking(processor, bytes, elapsed);
+                usageBefore = usage;
+            }
+            catch (Exception)
+            {
+                working = false;
+                usageBefore = null;
+            }
+            usageAt = now;
+            return working;
+        }
+
+        /// <summary>Somebody is here again: the next quiet stretch is measured afresh.</summary>
+        public static void ForgetWorkload()
+        {
+            usageBefore = null;
+            working = false;
+        }
+
+        /// <summary>Processor seconds, bytes and start time of each open program's processes.</summary>
+        private static Dictionary<uint, double[]> Usage()
+        {
+            var parentOf = new Dictionary<uint, uint>();
+            var files = new Dictionary<uint, string>();
+            IntPtr snapshot = CreateToolhelp32Snapshot(2 /* processes */, 0);
+            if (snapshot == new IntPtr(-1))
+            {
+                return new Dictionary<uint, double[]>();
+            }
+            try
+            {
+                var entry = new ProcessEntry();
+                entry.Size = (uint)Marshal.SizeOf(typeof(ProcessEntry));
+                for (bool more = Process32FirstW(snapshot, ref entry); more; more = Process32NextW(snapshot, ref entry))
+                {
+                    parentOf[entry.ProcessId] = entry.ParentProcessId;
+                    files[entry.ProcessId] = entry.File;
+                }
+            }
+            finally
+            {
+                CloseHandle(snapshot);
+            }
+
+            uint self = (uint)Process.GetCurrentProcess().Id;
+            var roots = new HashSet<uint>();
+            EnumWindows(delegate(IntPtr hWnd, IntPtr l)
+            {
+                uint pid;
+                string file;
+                if (IsWindowVisible(hWnd) && GetWindowTextLength(hWnd) > 0 && GetWindowThreadProcessId(hWnd, out pid) != 0
+                    && pid != self && files.TryGetValue(pid, out file) && !NotPrograms.Contains(file))
+                {
+                    roots.Add(pid);
+                }
+                return true;
+            }, IntPtr.Zero);
+
+            var usage = new Dictionary<uint, double[]>();
+            foreach (uint pid in Workload.Family(roots, parentOf).Where(p => p != self))
+            {
+                IntPtr process = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+                if (process == IntPtr.Zero)
+                {
+                    continue;
+                }
+                try
+                {
+                    long created, exited, kernel, user;
+                    IoCounters io;
+                    if (GetProcessTimes(process, out created, out exited, out kernel, out user))
+                    {
+                        double bytes = GetProcessIoCounters(process, out io) ? (double)io.ReadBytes + io.WriteBytes + io.OtherBytes : 0;
+                        usage[pid] = new[] { (kernel + user) / 1e7, bytes, (double)created };
+                    }
+                }
+                finally
+                {
+                    CloseHandle(process);
+                }
+            }
+            return usage;
+        }
+
         // ------------------------------------------------------------------ the program in front
 
         [DllImport("user32.dll")]

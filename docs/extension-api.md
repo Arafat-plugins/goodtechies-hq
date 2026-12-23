@@ -101,8 +101,8 @@ The web timer's `TimerState` (`BuildsTimerState`, `TimeEntryResource`) **plus** 
   "heartbeat_timeout_minutes": 5,
   "manual_time_requires_approval": true,
   "activity": {
-    "idle_prompt_seconds": 120,          // settings.idle_prompt_seconds
-    "idle_pause_minutes": 5,             // settings.idle_pause_minutes — unanswered prompt → server pause at idle start
+    "idle_prompt_seconds": 300,          // settings.idle_prompt_seconds
+    "idle_pause_minutes": 10,            // settings.idle_pause_minutes — unanswered prompt → server pause at idle start
     "meeting_default_minutes": 60,       // the "I'm in a meeting" button
     "pending_idle": null | { "idle_from": "…", "auto_paused_at": "…" | null },
     "last_sample_minute": "…" | null,

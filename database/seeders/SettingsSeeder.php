@@ -23,9 +23,9 @@ class SettingsSeeder extends Seeder
         'heartbeat_timeout_minutes' => 5,
         'manual_time_requires_approval' => true,
         'notification_group_window_minutes' => 2,
-        'idle_pause_minutes' => 5,
+        'idle_pause_minutes' => 10,
         'idle_flag_percent' => 25,
-        'idle_prompt_seconds' => 120,
+        'idle_prompt_seconds' => 300,
         'activity_retention_days' => 90,
         'backup_last_verified_at' => null,
         // Polish 026: the Admin's own names for the project types, keyed by `ProjectType`

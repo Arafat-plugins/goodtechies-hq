@@ -48,7 +48,9 @@ namespace GoodErpTimer
         private DateTime minuteUtc;
         private readonly Dictionary<string, int> programSeconds = new Dictionary<string, int>();
         private bool hadInput;
-        private bool hadAudio;
+        private bool hadMedia;
+        private bool hadProgram;
+        private bool wasPresent;
         private bool hadMic;
         private bool hadMeeting;
         private bool micInUse;
@@ -530,34 +532,49 @@ namespace GoodErpTimer
                 micCheckedUtc = now;
                 micInUse = Activity.MicrophoneInUse();
             }
-            bool audio = !locked && Activity.AudioPlaying();
             bool meeting = now < manualMeetingUntilUtc;
-            hadAudio |= audio;
+            bool media = !locked && (Activity.AudioPlaying() || Activity.ScreenKeptOn());
+            // Measured only while nobody types: that is the only time it decides anything.
+            bool program = false;
+            if (sinceInput >= 60 && !locked)
+            {
+                program = Activity.ProgramWorking();
+            }
+            else
+            {
+                Activity.ForgetWorkload();
+            }
+            hadMedia |= media;
             hadMic |= micInUse;
             hadMeeting |= meeting;
-            if (audio || micInUse || meeting)
+            hadProgram |= program;
+            if (media || micInUse || meeting || program)
             {
                 lastExemptUtc = now;
             }
 
-            // A second of the program in front, while somebody is there (or listening, or on a call).
-            if (!locked && (sinceInput < 60 || audio || micInUse))
+            // Idle begins after five minutes of nothing: no keyboard or mouse, no sound or video, no
+            // microphone, no meeting, no program at work. Up to then the time is work.
+            DateTime quietSince = IdleClock.IdleSince(lastInputUtc, lastExemptUtc);
+            DateTime idleBegins = IdleClock.Begins(quietSince, (int)Json.Num(Json.Obj(state, "activity"), "idle_prompt_seconds", 300));
+            bool present = now < idleBegins;
+            wasPresent |= present;
+
+            // A second of the program in front, while the time is work.
+            if (!locked && present)
             {
-                string program = Activity.ForegroundProgram();
-                if (program.Length > 0)
+                string name = Activity.ForegroundProgram();
+                if (name.Length > 0)
                 {
                     int s;
-                    programSeconds.TryGetValue(program, out s);
-                    programSeconds[program] = s + 1;
+                    programSeconds.TryGetValue(name, out s);
+                    programSeconds[name] = s + 1;
                 }
             }
 
-            // The idle question.
-            DateTime idleSince = IdleClock.IdleSince(lastInputUtc, lastExemptUtc);
-            int promptAfter = (int)Json.Num(Json.Obj(state, "activity"), "idle_prompt_seconds", 120);
-            if (idleSinceUtc == null && IdleClock.PromptDue(now, idleSince, locked, promptAfter))
+            if (idleSinceUtc == null && IdleClock.PromptDue(now, idleBegins, locked))
             {
-                idleSinceUtc = idleSince;
+                idleSinceUtc = idleBegins;
                 Render();
                 view.ShowIdle();
             }
@@ -567,7 +584,9 @@ namespace GoodErpTimer
         {
             programSeconds.Clear();
             hadInput = false;
-            hadAudio = false;
+            hadMedia = false;
+            hadProgram = false;
+            wasPresent = false;
             hadMic = false;
             hadMeeting = false;
         }
@@ -581,7 +600,7 @@ namespace GoodErpTimer
                 return;
             }
 
-            string minuteState = Classifier.State(hadInput, locked && !hadInput, hadMic, hadMeeting, hadAudio);
+            string minuteState = Classifier.State(hadInput, hadMic, hadMeeting, hadMedia, hadProgram, wasPresent);
             var programs = Classifier.Programs(minuteState, programSeconds)
                 .Select(p => (object)new Dictionary<string, object> { { "name", p.Key }, { "seconds", p.Value } })
                 .ToArray();

@@ -4,6 +4,7 @@ use App\Models\ActivitySample;
 use App\Models\Employee;
 use App\Models\IdleDecision;
 use App\Models\Project;
+use App\Models\Setting;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Services\ExtensionPairingService;
@@ -24,6 +25,8 @@ beforeEach(function (): void {
 
     $this->seed(RolePermissionSeeder::class);
     $this->seed(SettingsSeeder::class);
+    // The rule is "this many idle minutes in a row"; these tests count five, whatever the default is.
+    Setting::query()->where('key', 'idle_pause_minutes')->update(['value' => json_encode(5)]);
 
     $this->tapu = Employee::factory()->forRole(RoleName::REMOTE_EMPLOYEE)->create();
     $project = Project::factory()->create(['name' => 'Extension idle rule project']);
@@ -155,4 +158,18 @@ it('clears the pending prompt when the auto-paused entry is resumed', function (
 
     expect($entry->idle_pending_from)->toBeNull()
         ->and($entry->idle_auto_paused_at)->toBeNull();
+});
+
+it('moves the old idle defaults to five and ten minutes, and leaves an Admin\'s own choice (decision 13-09)', function (): void {
+    $value = fn (string $key): mixed => Setting::query()->where('key', $key)->value('value');
+    $migration = require database_path('migrations/2026_12_23_0004_idle_starts_after_five_minutes.php');
+
+    Setting::query()->where('key', 'idle_prompt_seconds')->update(['value' => json_encode(120)]);
+    $migration->up();
+    expect($value('idle_prompt_seconds'))->toBe(300)->and($value('idle_pause_minutes'))->toBe(10);
+
+    Setting::query()->where('key', 'idle_prompt_seconds')->update(['value' => json_encode(240)]);
+    Setting::query()->where('key', 'idle_pause_minutes')->update(['value' => json_encode(7)]);
+    $migration->up();
+    expect($value('idle_prompt_seconds'))->toBe(240)->and($value('idle_pause_minutes'))->toBe(7);
 });

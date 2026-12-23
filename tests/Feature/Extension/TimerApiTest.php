@@ -48,8 +48,8 @@ it('shows a timer started on the web as running, with the same client_uuid', fun
         ->assertOk()
         ->assertJsonPath('running.client_uuid', $uuid)
         ->assertJsonPath('running.state', 'running')
-        ->assertJsonPath('activity.idle_prompt_seconds', 120)
-        ->assertJsonPath('activity.idle_pause_minutes', 5)
+        ->assertJsonPath('activity.idle_prompt_seconds', 300)
+        ->assertJsonPath('activity.idle_pause_minutes', 10)
         ->assertJsonPath('activity.pending_idle', null);
 });
 

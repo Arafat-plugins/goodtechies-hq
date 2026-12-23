@@ -478,7 +478,7 @@ namespace GoodErpTimer
             }
             menu.Items.Add(MenuItem("What is recorded", delegate
             {
-                MessageBox.Show(window, "While you work, goodERP records the program in front, whether you are active, and whether sound or the microphone is on. Never window titles, files, typing or screenshots.",
+                MessageBox.Show(window, "While you work, goodERP records the program in front, whether you are active, whether sound, a video or the microphone is on, and how busy the open programs keep the computer. Never window titles, files, typing or screenshots.",
                     "goodERP Timer", MessageBoxButton.OK, MessageBoxImage.Information);
             }));
             menu.Items.Add(new Separator());

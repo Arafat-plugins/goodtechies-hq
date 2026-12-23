@@ -1759,6 +1759,12 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
 
 - The gazetted list: 28 rows on 27 dates, on a running site through migration `2026_12_23_0003`.
 
+### Recording on phones, idle after five minutes — 23 Dec 2026 ✅ (decisions 13-09, 13-10)
+
+- Voice messages: reproduced with a finger tap at phone size (tap landed on Send, recording came back at 1.04 s); fixed.
+  How long a real Android phone takes to open its microphone is still to be tried on a phone.
+- Windows timer 1.4.0: idle from five minutes; video and working programs are not idle. Self-test 95.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

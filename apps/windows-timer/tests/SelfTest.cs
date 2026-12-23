@@ -54,12 +54,13 @@ internal static class SelfTest
         }
 
         // ---- the minute's state: the extension's order
-        Equal("active", Classifier.State(true, false, true, true, true), "input wins");
-        Equal("idle", Classifier.State(false, true, true, false, true), "locked screen is idle");
-        Equal("call", Classifier.State(false, false, true, false, false), "microphone in use is a call");
-        Equal("call", Classifier.State(false, false, false, true, false), "I'm in a meeting is a call");
-        Equal("media", Classifier.State(false, false, false, false, true), "sound playing is media");
-        Equal("idle", Classifier.State(false, false, false, false, false), "nothing is idle");
+        Equal("active", Classifier.State(true, true, true, true, true, true), "input wins");
+        Equal("call", Classifier.State(false, true, false, false, false, true), "microphone in use is a call");
+        Equal("call", Classifier.State(false, false, true, false, false, false), "a meeting is a call");
+        Equal("media", Classifier.State(false, false, false, true, false, false), "a video or sound is media");
+        Equal("active", Classifier.State(false, false, false, false, true, false), "a program at work is not idle");
+        Equal("active", Classifier.State(false, false, false, false, false, true), "the first five quiet minutes are work");
+        Equal("idle", Classifier.State(false, false, false, false, false, false), "nothing at all is idle");
         Equal("manual", Classifier.CallSource("call", true), "manual meeting");
         Equal("detected", Classifier.CallSource("call", false), "detected call");
         Equal(null, Classifier.CallSource("active", false), "no call source unless a call");
@@ -76,9 +77,19 @@ internal static class SelfTest
         // ---- the idle clock
         var t0 = new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc);
         Equal(t0.AddMinutes(1), IdleClock.IdleSince(t0, t0.AddMinutes(1)), "an exemption pushes idle later");
-        Check(IdleClock.PromptDue(t0.AddSeconds(120), t0, false, 120), "prompt after two minutes");
-        Check(!IdleClock.PromptDue(t0.AddSeconds(119), t0, false, 120), "not before");
-        Check(!IdleClock.PromptDue(t0.AddMinutes(10), t0, true, 120), "never while locked");
+        Equal(t0.AddMinutes(5), IdleClock.Begins(t0, 300), "idle begins after five minutes");
+        Equal(t0.AddSeconds(30), IdleClock.Begins(t0, 0), "a broken setting never means at once");
+        Check(IdleClock.PromptDue(t0.AddMinutes(5), IdleClock.Begins(t0, 300), false), "asked at five minutes");
+        Check(!IdleClock.PromptDue(t0.AddSeconds(299), IdleClock.Begins(t0, 300), false), "not before");
+        Check(!IdleClock.PromptDue(t0.AddMinutes(10), IdleClock.Begins(t0, 300), true), "never while locked");
+
+        // ---- a program at work
+        Check(Workload.IsWorking(15, 0, 30), "half a core for half a minute");
+        Check(!Workload.IsWorking(5, 1024 * 1024, 30), "a quiet program");
+        Check(Workload.IsWorking(0, 40.0 * 1024 * 1024, 30), "an upload");
+        Check(!Workload.IsWorking(5, 0, 0), "nothing measured yet");
+        var family = Workload.Family(new uint[] { 10 }, new Dictionary<uint, uint> { { 10, 1 }, { 11, 10 }, { 12, 11 }, { 20, 1 }, { 1, 1 } });
+        Equal("10,11,12", string.Join(",", family.OrderBy(x => x)), "a program and what it started, not its neighbours");
 
         // ---- times
         Equal("2026-12-22T09:00:00Z", Times.Iso(t0.AddSeconds(59).AddMilliseconds(999).AddSeconds(-59.999)), "ISO UTC");
