@@ -25,7 +25,7 @@ namespace GoodErpTimer
 
     internal sealed class Api
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
 
         private readonly HttpClient http;
 

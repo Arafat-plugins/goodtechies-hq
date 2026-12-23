@@ -10,7 +10,7 @@
    taskbar to keep it visible). It starts by itself when Windows starts.
 5. Click the icon to open the goodERP Timer window and press **Start work**. Your day's time counts from now.
    - If your last working day ended before your daily hours, it first asks **why** — write a few words.
-   - To record how long a task takes, open **Tasks** and press it (▶). It shows on the Timer tab until you
+   - To record how long a task takes, open **Tasks**, choose it and press **Start task**. It shows on the Timer tab until you
      press **Stop task**; your day keeps counting either way.
    - **Break**: choose why. The time stops until **Back to work**. Choose **Meeting** for a meeting or a call:
      that time counts as work.

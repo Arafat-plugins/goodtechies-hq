@@ -1744,6 +1744,12 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
   `TimeApprovalTest` 20, self-test 87; every screen driven in the real app against the local site.
 - Needs the server deployed first (two migrations of 23 Dec) before Add time works on live.
 
+### Android Send button, Windows timer 1.2.1 — 23 Dec 2026 ✅ (decision 13-06)
+
+- **No Send while typing on Android:** `v-model` waits for the keyboard to finish a word; `ui/textarea/Textarea.vue`
+  now passes on every input event. Reproduced and fixed in Chrome at phone size with an IME composition.
+- Windows timer: fixed window size, task drop-downs, name in the title bar.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

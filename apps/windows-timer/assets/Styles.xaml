@@ -297,6 +297,7 @@
     </Style>
 
     <Style TargetType="ComboBox">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Foreground" Value="{DynamicResource Text}" />
         <Setter Property="FontSize" Value="13.5" />
         <Setter Property="Height" Value="44" />
@@ -328,6 +329,7 @@
                         <ContentPresenter IsHitTestVisible="False" Margin="16,0,38,0" VerticalAlignment="Center"
                                           Content="{TemplateBinding SelectionBoxItem}"
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
+                        <Border x:Name="FocusRing" CornerRadius="21" BorderThickness="2" BorderBrush="Transparent" IsHitTestVisible="False" />
                         <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"
                                    Margin="16,0,38,0" VerticalAlignment="Center" Visibility="Collapsed" />
                         <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True"
@@ -342,6 +344,9 @@
                         </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource Primary}" />
+                        </Trigger>
                         <Trigger Property="SelectedIndex" Value="-1">
                             <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
                         </Trigger>
