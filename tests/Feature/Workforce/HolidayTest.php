@@ -298,6 +298,31 @@ it('allows two observances on one date, which the seeded year actually has', fun
         ->toThrow(QueryException::class);
 });
 
+it('puts the gazetted 2027 list on a running site, and never touches a date already filled in', function (): void {
+    $migration = require database_path('migrations/2026_12_23_0003_holidays_for_2027.php');
+
+    // A new, empty database is the seeder's business.
+    $migration->up();
+    expect(Holiday::query()->inYear(2027)->count())->toBe(0);
+
+    User::factory()->create();
+    Holiday::create(['date' => '2027-12-16', 'name' => 'Bijoy Dibosh']);
+    $migration->up();
+
+    $list = Holiday::query()->inYear(2027)->orderBy('date')->get();
+    expect($list)->toHaveCount(28)
+        ->and($list->pluck('date')->map->toDateString()->unique())->toHaveCount(27)          // two on 20 May
+        ->and($list->firstWhere('name', 'Eid ul-Fitr')->date->toDateString())->toBe('2027-03-10')
+        ->and($list->firstWhere('name', 'Eid ul-Adha')->date->toDateString())->toBe('2027-05-17')
+        ->and($list->filter(fn (Holiday $day): bool => $day->date->toDateString() === '2027-12-16')->pluck('name')->all())->toBe(['Bijoy Dibosh'])
+        // The government's own count: seven fall on a Friday or a Saturday.
+        ->and($list->filter(fn (Holiday $day): bool => in_array($day->date->dayOfWeek, [5, 6], true)))->toHaveCount(7);
+
+    // Run again: nothing twice.
+    $migration->up();
+    expect(Holiday::query()->inYear(2027)->count())->toBe(28);
+});
+
 /* ============================================ the seeded agency, end to end */
 
 it('leaves the whole seeded agency alone on a seeded holiday', function (): void {

@@ -47,11 +47,12 @@ use Illuminate\Support\Carbon;
  * start. The per-row `firstOrCreate` is still there underneath, so no single row can duplicate
  * even if the guard is ever loosened.
  *
- * Next January the year rolls over, the guard finds no 2027 rows — and there is no 2027 list,
- * so **nothing is seeded and the seeder says so**. That is the correct behaviour and not a gap
- * to fill with arithmetic: Bangladesh publishes the following year's list late in the preceding
- * year, and a generated 2027 would be this file's guesses wearing the authority of a seed.
- * The Admin types the gazette in; the screen opens on the current year, offers a year switcher,
+ * A year with no list here is **not seeded, and the seeder says so**. That is the correct
+ * behaviour and not a gap to fill with arithmetic: Bangladesh publishes the following year's
+ * list late in the preceding year, and a generated one would be this file's guesses wearing the
+ * authority of a seed. 2027 was added the day the client asked (23 Dec 2026), from the notification
+ * of 5 November; a deployed site gets it from migration `2026_12_23_0003`, since a deploy does
+ * not seed. For 2028 the Admin types the gazette in; the screen opens on the current year, offers a year switcher,
  * and shows an empty state for a year with no rows telling them exactly that.
  *
  * ## What is deliberately not here
@@ -138,7 +139,52 @@ class HolidaySeeder extends Seeder
             ['date' => '2026-12-16', 'name' => 'Victory Day', 'certainty' => self::FIXED],
             ['date' => '2026-12-25', 'name' => 'Christmas Day', 'certainty' => self::FIXED],
         ],
+
+        // GAZETTED, not estimated: the Ministry of Public Administration's notification of
+        // 5 November 2026 (29 days: 15 general, 14 by executive order), read from five reports of
+        // it that agree on every date. `moving` still means what it says: the Islamic days follow
+        // the moon and can shift by one. Left out, because the office is open: 13 April (Chaitra
+        // Sankranti, three hill districts only), the banks' own 1 July and 31 December, and the
+        // optional religious days. Two rows on 20 May, as gazetted.
+        2027 => [
+            ['date' => '2027-01-24', 'name' => 'Shab e-Barat', 'certainty' => self::MOVING],
+            ['date' => '2027-02-21', 'name' => 'Shaheed Day and International Mother Language Day', 'certainty' => self::FIXED],
+            ['date' => '2027-03-05', 'name' => 'Jumatul Bidha', 'certainty' => self::MOVING],
+            ['date' => '2027-03-07', 'name' => 'Shab e-Qadr', 'certainty' => self::MOVING],
+            ['date' => '2027-03-08', 'name' => 'Eid ul-Fitr holiday', 'certainty' => self::MOVING],
+            ['date' => '2027-03-09', 'name' => 'Eid ul-Fitr holiday', 'certainty' => self::MOVING],
+            ['date' => '2027-03-10', 'name' => 'Eid ul-Fitr', 'certainty' => self::MOVING],
+            ['date' => '2027-03-11', 'name' => 'Eid ul-Fitr holiday', 'certainty' => self::MOVING],
+            ['date' => '2027-03-12', 'name' => 'Eid ul-Fitr holiday', 'certainty' => self::MOVING],
+            ['date' => '2027-03-26', 'name' => 'Independence and National Day', 'certainty' => self::FIXED],
+            ['date' => '2027-04-14', 'name' => 'Pahela Baishakh (Bengali New Year)', 'certainty' => self::FIXED],
+            ['date' => '2027-05-01', 'name' => 'May Day', 'certainty' => self::FIXED],
+            ['date' => '2027-05-15', 'name' => 'Eid ul-Adha holiday', 'certainty' => self::MOVING],
+            ['date' => '2027-05-16', 'name' => 'Eid ul-Adha holiday', 'certainty' => self::MOVING],
+            ['date' => '2027-05-17', 'name' => 'Eid ul-Adha', 'certainty' => self::MOVING],
+            ['date' => '2027-05-18', 'name' => 'Eid ul-Adha holiday', 'certainty' => self::MOVING],
+            ['date' => '2027-05-19', 'name' => 'Eid ul-Adha holiday', 'certainty' => self::MOVING],
+            ['date' => '2027-05-20', 'name' => 'Eid ul-Adha holiday', 'certainty' => self::MOVING],
+            ['date' => '2027-05-20', 'name' => 'Buddha Purnima', 'certainty' => self::MOVING],
+            ['date' => '2027-06-16', 'name' => 'Ashura', 'certainty' => self::MOVING],
+            ['date' => '2027-08-05', 'name' => 'July Mass Uprising Day', 'certainty' => self::FIXED],
+            ['date' => '2027-08-15', 'name' => 'Eid e-Milad un-Nabi', 'certainty' => self::MOVING],
+            ['date' => '2027-08-25', 'name' => 'Janmashtami', 'certainty' => self::MOVING],
+            ['date' => '2027-10-09', 'name' => 'Durga Puja (Nabami)', 'certainty' => self::MOVING],
+            ['date' => '2027-10-10', 'name' => 'Durga Puja (Bijoya Dashami)', 'certainty' => self::MOVING],
+            ['date' => '2027-11-07', 'name' => 'National Revolution and Solidarity Day', 'certainty' => self::FIXED],
+            ['date' => '2027-12-16', 'name' => 'Victory Day', 'certainty' => self::FIXED],
+            ['date' => '2027-12-25', 'name' => 'Christmas Day', 'certainty' => self::FIXED],
+        ],
     ];
+
+    /**
+     * @return list<array{date: string, name: string, certainty: string}>
+     */
+    public static function listFor(int $year): array
+    {
+        return self::YEARS[$year] ?? [];
+    }
 
     public function run(): void
     {

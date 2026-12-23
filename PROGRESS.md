@@ -1755,6 +1755,10 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
 - Idle is shown in the tracker window itself with a live idle clock; `IdleWindow.xaml` is gone. Tried with real idle on
   this PC: from the tray and from an open window, Keep, Discard, It was a meeting, and the server's own pause.
 
+### Holidays for 2027 — 23 Dec 2026 ✅ (decision 13-08)
+
+- The gazetted list: 28 rows on 27 dates, on a running site through migration `2026_12_23_0003`.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's
