@@ -44,6 +44,10 @@ import { cn } from '@/lib/utils';
  * with a Stop button in front of you, and a click misread as a hold gives you a one-second clip
  * and a Discard next to it. Nothing is sent by either mistake.
  *
+ * A finger's tap makes no click at all (`touchend` is prevented). The moment a recording starts the
+ * composer shows Send where the mic was, so the click a phone sends after the finger lifts landed on
+ * Send: the recording stopped, then came back when the microphone had opened (23 Dec 2026).
+ *
  * `Space` and `Enter` never reach the pointer path: a keyboard activation produces only a
  * `click`, so it is always the toggle. `suppressClick` is what stops the synthetic click that
  * *follows* a real `pointerup` from toggling a second time.
@@ -121,6 +125,8 @@ const HOLD_MS = 300;
 const WARN_AT = VOICE_MAX_SECONDS - 30;
 
 const recording = computed(() => voice.state.value === 'recording' || voice.state.value === 'starting');
+/** The microphone is still opening: nothing is being recorded yet, and the strip says so. */
+const opening = computed(() => voice.state.value === 'starting');
 const previewing = computed(() => voice.state.value === 'preview');
 const shown = computed(() => recording.value || previewing.value || voice.error.value !== null);
 
@@ -430,7 +436,7 @@ onBeforeUnmount(() => {
                 "Recording" is a word, and the timer is a number. Neither is a red dot: the state
                 has to read the same to somebody who cannot tell two hues apart (DESIGN.md §5.6).
             -->
-            <span class="shrink-0 text-xs font-medium">Recording</span>
+            <span class="shrink-0 text-xs font-medium">{{ opening ? 'Starting…' : 'Recording' }}</span>
 
             <!-- Decoration. The timer beside it is what carries the information. -->
             <canvas
@@ -553,6 +559,7 @@ onBeforeUnmount(() => {
                     @pointerdown="onPointerDown"
                     @pointerup="onPointerUp"
                     @pointercancel="voice.cancel()"
+                    @touchend.prevent
                     @click="onClick"
                 >
                     <component :is="recording ? Square : Mic" aria-hidden="true" />

@@ -242,6 +242,13 @@ export interface VoiceRecorderHandle {
 }
 
 /**
+ * No echo cancelling: nothing plays while a voice message is recorded, and on Android asking for it
+ * switches the whole phone into call mode first, which is most of the wait before the first word
+ * (the client, 23 Dec 2026: "record almost 1 second later start hoy").
+ */
+const VOICE_AUDIO: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: true, autoGainControl: true };
+
+/**
  * The recorder, as state a component can render.
  *
  * ## The microphone is handed back on every exit, and there are four
@@ -399,7 +406,10 @@ export function useVoiceRecorder(): VoiceRecorderHandle {
         binning = !keep;
 
         if (recorder === null || recorder.state === 'inactive') {
-            // Nothing was ever running — a failure between `getUserMedia` and `start()`.
+            // Nothing is running yet: a failure between `getUserMedia` and `start()`, or a stop
+            // while the microphone was still opening. That opening must not go on to record by
+            // itself a moment later (the client, 23 Dec 2026: the recording came back on its own).
+            generation += 1;
             release();
             resetLevels();
             state.value = 'idle';
@@ -455,7 +465,7 @@ export function useVoiceRecorder(): VoiceRecorderHandle {
         let opened: MediaStream;
 
         try {
-            opened = await navigator.mediaDevices.getUserMedia({ audio: true });
+            opened = await navigator.mediaDevices.getUserMedia({ audio: VOICE_AUDIO });
         } catch (reason) {
             if (mine === generation) {
                 error.value = startFailure(reason);
