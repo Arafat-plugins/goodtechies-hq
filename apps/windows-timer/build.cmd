@@ -25,7 +25,6 @@ echo [2/2] goodERP-Timer.exe...
   -resource:assets\logo.png,GoodErpTimer.logo.png ^
   -resource:assets\Styles.xaml,GoodErpTimer.Styles.xaml ^
   -resource:assets\MainWindow.xaml,GoodErpTimer.MainWindow.xaml ^
-  -resource:assets\IdleWindow.xaml,GoodErpTimer.IdleWindow.xaml ^
   -resource:assets\AskWindow.xaml,GoodErpTimer.AskWindow.xaml ^
   -resource:assets\AddTimeWindow.xaml,GoodErpTimer.AddTimeWindow.xaml ^
   -lib:"%WPF%" ^

@@ -13,9 +13,11 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
 - **Never:** window titles, file names, paths, keystrokes, screenshots. The name is cleaned to the
   server's own pattern before it leaves the PC (`ProgramNames.Sanitize`), and the server refuses
   anything else.
-- **Idle:** after `idle_prompt_seconds` with no input (and no sound, mic or "I'm in a meeting"), the
-  four-button question; the server's auto-pause shows Resume / Stop. While the app runs, the
-  extension leaves the question to it (`activity.desktop_alive`).
+- **Idle:** after `idle_prompt_seconds` with no input (and no sound, mic or meeting) the tracker window itself
+  comes to the middle of the screen, on top but without taking the keyboard: the ring counts the idle time, the
+  work time stands still, and the choices are Keep time, Discard time, It was a meeting, End day. Once the server
+  has paused the timer by itself they are Back to work and End day. Answered, the window goes back where it was.
+  While the app runs, the extension leaves the question to it (`activity.desktop_alive`).
 - **With the extension:** both can run. The extension names websites, the app names programs; the
   busier state of a minute wins (`ActivityService::storeSamples`).
 - **Stops it did not make** (sleep, no network for good) are announced with a Windows notification.
@@ -37,7 +39,7 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
 | `src/Activity.cs` | Windows readings: program in front, last input, speaker level, microphone in use |
 | `src/Api.cs`, `src/Store.cs` | The timer API; settings in `%APPDATA%\goodERP Timer\` (token encrypted for this Windows user, DPAPI) |
 | `src/TrayApp.cs`, `src/Program.cs` | The tray icon and menu, the minute loop, single instance, crash log (`%APPDATA%\goodERP Timer\error.log`) |
-| `src/Ui.cs`, `assets/*.xaml` | The window (WPF, loaded at run time by `XamlReader`, so `csc.exe` is still all the build needs): Connect; Timer (ring, Start work / Break / End day, the running task, Add time), Tasks (drop-downs, today per task), Reports (week bars, project half-ring); the idle dialog and the question dialog (break reason, early-finish reason). Light/dark with Windows, blue-violet |
+| `src/Ui.cs`, `assets/*.xaml` | The window (WPF, loaded at run time by `XamlReader`, so `csc.exe` is still all the build needs): Connect; Timer (ring, Start work / Break / End day, the running task, Add time), Tasks (drop-downs, today per task), Reports (week bars, project half-ring); the question dialog (break reason, early-finish reason) and Add time. Light/dark with Windows, blue-violet |
 | `tests/SelfTest.cs` | 87 checks of `Logic.cs`, run by every build |
 | `tests/Probe.cs` | A real-PC, real-server check: Windows readings, then pair → start → one minute with programs → stop |
 | `tests/Seed.cs` | Screenshot helper: pairs this Windows user's settings with a server and starts a timer; `--clear` undoes all of it |

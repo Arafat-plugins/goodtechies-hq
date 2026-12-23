@@ -26,7 +26,9 @@ The app, the website and the Chrome extension are **one timer**: start it in any
 whether the keyboard or mouse is in use, whether sound is playing and whether the microphone is on. It
 never records window titles, file names, what you type, or screenshots.
 
-**If you are away for two minutes** it asks what to do with that time. If the computer sleeps or loses the
+**If you are away for two minutes** the window comes up and counts the idle time. Choose **Keep time**,
+**Discard time**, **It was a meeting** or **End day**. After about five minutes the timer pauses by itself; press
+**Back to work** when you return. If the computer sleeps or loses the
 internet for good, the timer stops at the last minute it was heard from, and the app tells you.
 
 To stop using it: icon → **Disconnect this computer**, then **Quit**, and delete the file.

@@ -1750,6 +1750,11 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
   now passes on every input event. Reproduced and fixed in Chrome at phone size with an IME composition.
 - Windows timer: fixed window size, task drop-downs, name in the title bar.
 
+### Windows timer 1.3.0 — 23 Dec 2026 ✅ (decision 13-07)
+
+- Idle is shown in the tracker window itself with a live idle clock; `IdleWindow.xaml` is gone. Tried with real idle on
+  this PC: from the tray and from an open window, Keep, Discard, It was a meeting, and the server's own pause.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

@@ -164,6 +164,8 @@ namespace GoodErpTimer
         public double Elapsed;
         public double TodayCounted;
         public double TodayTarget;
+        public DateTime? IdleSince;    // nobody at the computer since (local time): the window asks what to do
+        public bool IdlePaused;        // … and the server has paused the timer meanwhile
         public bool Meeting;           // the time goes on counting
         public double MeetingSeconds;
         public double BreakSeconds;    // the break going on now
@@ -195,6 +197,8 @@ namespace GoodErpTimer
         public Action<string, string> TakeBreak;
         public Action Resume;
         public Action EndDay;
+        /// <summary>keep, discard, meeting, stop — resume once the server has paused — or null: closed unanswered.</summary>
+        public Action<string> IdleAnswer;
         public Action<bool> MeetingChanged;
         /// <summary>From, to (local), the task or null, why → the problem, or null when it was sent.</summary>
         public Func<DateTime, DateTime, long?, string, Task<string>> AddTime;
@@ -206,6 +210,10 @@ namespace GoodErpTimer
         private readonly Window window;
         private readonly ProjectColours colours = new ProjectColours();
         private bool positioned;
+        private bool idle;
+        private bool idlePaused;
+        private bool idleWasHidden;
+        private Point idleCameFrom;
         private bool meeting;
         private bool starting;
         private bool paired;
@@ -241,6 +249,7 @@ namespace GoodErpTimer
             {
                 e.Cancel = true;
                 window.Hide();
+                if (idle && IdleAnswer != null) IdleAnswer(null);
             };
 
             El<Button>("ConnectButton").Click += async delegate
@@ -320,6 +329,10 @@ namespace GoodErpTimer
                 if (answer == MessageBoxResult.OK && EndDay != null) EndDay();
             };
             El<Button>("StartWorkButton").Click += delegate { AskStartWork(); };
+            El<Button>("IdleKeep").Click += delegate { AnswerIdle(idlePaused ? "resume" : "keep"); };
+            El<Button>("IdleDiscard").Click += delegate { AnswerIdle("discard"); };
+            El<Button>("IdleMeeting").Click += delegate { AnswerIdle("meeting"); };
+            El<Button>("IdleStop").Click += delegate { AnswerIdle("stop"); };
 
             El<Button>("MoreButton").Click += delegate { OpenMenu(); };
 
@@ -359,6 +372,68 @@ namespace GoodErpTimer
             else
             {
                 Show();
+            }
+        }
+
+        private void AnswerIdle(string decision)
+        {
+            if (IdleAnswer != null) IdleAnswer(decision);
+        }
+
+        /// <summary>
+        /// Nobody at the computer (the client, 23 Dec 2026: this window itself, not a separate one): the
+        /// tracker comes to the middle of the screen, over everything, with the idle time counting.
+        /// </summary>
+        public void ShowIdle()
+        {
+            if (asking != null)
+            {
+                asking.Close();
+            }
+            idleWasHidden = !window.IsVisible || window.WindowState == WindowState.Minimized;
+            // Over everything but without the keyboard: a key pressed on coming back must neither answer
+            // the question nor go missing from what the person was writing.
+            // On top BEFORE it is shown: Windows ignores the request for a window that came out of the tray
+            // without being activated.
+            OnTop(true);
+            window.ShowActivated = false;
+            window.Show();
+            if (window.WindowState == WindowState.Minimized)
+            {
+                window.WindowState = WindowState.Normal;
+            }
+            window.ShowActivated = true;
+            Position();
+            System.Windows.Input.FocusManager.SetFocusedElement(window, null);
+            idleCameFrom = new Point(window.Left, window.Top);
+            Rect area = SystemParameters.WorkArea;
+            window.Left = area.Left + (area.Width - window.ActualWidth) / 2;
+            window.Top = area.Top + (area.Height - window.ActualHeight) / 2;
+            ShowTimerTab();
+            System.Windows.Input.Keyboard.ClearFocus();
+            OnTop(true);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+        /// <summary>Over every other window, or not. Asked of Windows itself: WPF's Topmost does nothing for a window shown without activating it.</summary>
+        private void OnTop(bool on)
+        {
+            window.Topmost = on;
+            const uint sameSizeSamePlaceNoFocus = 0x0001 | 0x0002 | 0x0010;
+            SetWindowPos(new WindowInteropHelper(window).Handle, new IntPtr(on ? -1 : -2), 0, 0, 0, 0, sameSizeSamePlaceNoFocus);
+        }
+
+        /// <summary>Answered: back where the window was, and back to the tray if it came from there.</summary>
+        public void EndIdle()
+        {
+            OnTop(false);
+            window.Left = idleCameFrom.X;
+            window.Top = idleCameFrom.Y;
+            if (idleWasHidden)
+            {
+                window.Hide();
             }
         }
 
@@ -721,7 +796,12 @@ namespace GoodErpTimer
                 }
 
                 // ---- the ring: today against the daily target
-                double done = m.TodayCounted + (on ? m.Elapsed : 0);
+                idle = m.IdleSince.HasValue;
+                idlePaused = m.IdlePaused;
+                double idleSeconds = idle ? Math.Max(0, (DateTime.Now - m.IdleSince.Value).TotalSeconds) : 0;
+                // While the question is open the work clock stands where the person left it.
+                double elapsed = Math.Max(0, m.Elapsed - (idle && !idlePaused ? idleSeconds : 0));
+                double done = m.TodayCounted + (on ? elapsed : 0);
                 todayDone = done;
                 var seconds = new Dictionary<long, double>();
                 foreach (var row in m.ByTask ?? new List<Dictionary<string, object>>())
@@ -736,7 +816,7 @@ namespace GoodErpTimer
                 {
                     double before;
                     seconds.TryGetValue(runningTaskId, out before);
-                    seconds[runningTaskId] = before + m.Elapsed;
+                    seconds[runningTaskId] = before + elapsed;
                 }
                 taskSeconds = seconds;
                 El<TextBlock>("ClockText").Text = Times.Duration(done);
@@ -744,19 +824,19 @@ namespace GoodErpTimer
                 El<TextBlock>("TargetText").Text = m.TodayTarget > 0
                     ? (done >= m.TodayTarget ? "Target " + Hm(m.TodayTarget) + " reached" : Hm(m.TodayTarget - done) + " left of " + Hm(m.TodayTarget))
                     : "";
-                DrawRing(m.TodayTarget > 0 ? done / m.TodayTarget : 0, paused);
+                DrawRing(m.TodayTarget > 0 ? done / m.TodayTarget : 0, paused || idle);
 
                 var session = El<TextBlock>("SessionText");
                 var icon = El<TextBlock>("SessionIcon");
                 meeting = running && m.Meeting;
                 session.Text = meeting ? "In a meeting" : paused ? "On a break" + (m.BreakLabel == null ? "" : ": " + m.BreakLabel)
-                    : running ? (runningTaskId > 0 ? "On this task " + Times.Duration(m.Elapsed) : "General work")
+                    : running ? (runningTaskId > 0 ? "On this task " + Times.Duration(elapsed) : "General work")
                     : "Not working";
                 icon.Text = paused ? "\uEC32" : "\uE916";
                 icon.Foreground = Theme.Get(running ? "Primary" : paused ? "Warn" : "Muted");
                 session.Foreground = Theme.Get(running ? "Primary" : paused ? "Warn" : "Muted");
 
-                El<Grid>("ControlsRow").Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                El<Grid>("ControlsRow").Visibility = on && !idle ? Visibility.Visible : Visibility.Collapsed;
                 El<Button>("StartWorkButton").Visibility = on ? Visibility.Collapsed : Visibility.Visible;
                 El<TextBlock>("PauseLabel").Text = paused || meeting ? "Back to work" : "Break";
                 El<TextBlock>("PauseIcon").Text = paused || meeting ? "\uE768" : "\uEC32";
@@ -768,8 +848,25 @@ namespace GoodErpTimer
                     : meeting ? "Meeting " + Times.Duration(m.MeetingSeconds)
                     : "Break " + Hm(breaks);
                 breakText.Foreground = Theme.Get(paused ? "Warn" : meeting ? "Primary" : "Muted");
-                breakText.Visibility = paused || meeting || breaks >= 60 ? Visibility.Visible : Visibility.Collapsed;
+                breakText.Visibility = !idle && (paused || meeting || breaks >= 60) ? Visibility.Visible : Visibility.Collapsed;
                 El<TextBlock>("WaitingText").Text = m.WaitingSeconds >= 60 ? Hm(m.WaitingSeconds) + " waiting for approval" : "";
+
+                // ---- nobody here: the ring counts the idle time, and the choices take the buttons' place
+                var clock = El<TextBlock>("ClockText");
+                clock.Foreground = Theme.Get(idle ? "Warn" : "Text");
+                El<UniformGrid>("IdleRow").Visibility = idle ? Visibility.Visible : Visibility.Collapsed;
+                El<StackPanel>("RunningTask").Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
+                El<Grid>("AddTimeRow").Visibility = idle ? Visibility.Collapsed : Visibility.Visible;
+                if (idle)
+                {
+                    clock.Text = Times.Duration(idleSeconds);
+                    session.Text = (idlePaused ? "Paused, idle since " : "Idle since ") + m.IdleSince.Value.ToString("h:mm tt", CultureInfo.CurrentCulture);
+                    session.Foreground = icon.Foreground = Theme.Get("Warn");
+                    El<TextBlock>("PercentText").Text = "Work " + Hm(done);
+                    El<Button>("IdleKeep").Content = idlePaused ? "Back to work" : "Keep time";
+                    El<Button>("IdleDiscard").Visibility = idlePaused ? Visibility.Collapsed : Visibility.Visible;
+                    El<Button>("IdleMeeting").Visibility = idlePaused ? Visibility.Collapsed : Visibility.Visible;
+                }
 
                 ShowRunningTask();
                 if (page == "tasks")
@@ -1280,59 +1377,6 @@ namespace GoodErpTimer
         {
             long s = (long)Math.Max(0, Math.Floor(seconds));
             return string.Format(CultureInfo.InvariantCulture, "{0}:{1:00}", s / 3600, (s / 60) % 60);
-        }
-    }
-
-    /// <summary>The idle question, as a modern dialog.</summary>
-    internal static class IdleDialog
-    {
-        public static Window Show(string title, string message, bool autoPaused, Action<string> answer)
-        {
-            Window window = Theme.Load("IdleWindow.xaml");
-            ((TextBlock)window.FindName("TitleText")).Text = title;
-            ((TextBlock)window.FindName("MessageText")).Text = message;
-            var choices = (StackPanel)window.FindName("Choices");
-
-            var options = autoPaused
-                ? new[] { new[] { "resume", "Resume the timer", "PrimaryButton" }, new[] { "stop", "Stop the timer", "DangerButton" } }
-                : new[]
-                {
-                    new[] { "keep", "Keep this time and continue", "PrimaryButton" },
-                    new[] { "discard", "Discard the idle time and continue", "SecondaryButton" },
-                    new[] { "meeting", "I was in a meeting or call (keep the time)", "SecondaryButton" },
-                    new[] { "stop", "Stop the timer", "DangerButton" },
-                };
-
-            bool answered = false;
-            foreach (string[] option in options)
-            {
-                string decision = option[0];
-                var button = new Button
-                {
-                    Content = option[1],
-                    Style = (Style)Application.Current.Resources[option[2]],
-                    Margin = new Thickness(0, 0, 0, 8),
-                };
-                button.Click += delegate
-                {
-                    answered = true;
-                    window.Close();
-                    answer(decision);
-                };
-                choices.Children.Add(button);
-            }
-
-            window.Closed += delegate
-            {
-                if (!answered)
-                {
-                    answer(null);
-                }
-            };
-
-            window.Show();
-            window.Activate();
-            return window;
         }
     }
 }

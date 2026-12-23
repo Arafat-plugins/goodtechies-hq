@@ -59,7 +59,11 @@ namespace GoodErpTimer
         private DateTime lastExemptUtc = DateTime.MinValue;
         private DateTime manualMeetingUntilUtc = DateTime.MinValue;
         private DateTime manualMeetingSinceUtc = DateTime.MinValue;
-        private System.Windows.Window prompt;
+        // Nobody at the computer since then: the window is asking what to do with the time.
+        private DateTime? idleSinceUtc;
+        // The server's own pause the window has already come up for, so it does so once.
+        private string idlePauseShown;
+        private bool answering;
 
         private ToolStripMenuItem statusItem;
         private ToolStripMenuItem startItem;
@@ -121,6 +125,7 @@ namespace GoodErpTimer
             view.EndDay = delegate { var t = Act("/api/timer/stop"); };
             view.MeetingChanged = delegate(bool on) { SetMeeting(on); };
             view.AddTime = AddTime;
+            view.IdleAnswer = delegate(string decision) { var t = AnswerIdle(decision); };
             view.AutostartChanged = delegate(bool on) { Store.StartsWithWindows = on; };
             view.OpenSite = OpenSite;
             view.Disconnect = delegate { var t = Disconnect(); };
@@ -173,6 +178,8 @@ namespace GoodErpTimer
                 Elapsed = Elapsed(),
                 TodayCounted = Json.Num(today, "counted_seconds", 0),
                 TodayTarget = Json.Num(today, "target_seconds", 0),
+                IdleSince = idleSinceUtc.HasValue ? idleSinceUtc.Value.ToLocalTime() : (DateTime?)null,
+                IdlePaused = IdlePause() != null,
                 Meeting = DateTime.UtcNow < manualMeetingUntilUtc,
                 MeetingSeconds = (DateTime.UtcNow - manualMeetingSinceUtc).TotalSeconds,
                 BreakSeconds = BreakSeconds(),
@@ -425,12 +432,7 @@ namespace GoodErpTimer
                     + ": goodERP heard nothing from this computer for a while (it slept, went offline, or the app was closed). Start it again when you are back.");
             }
 
-            // The server paused the timer for idle before anybody answered: show Resume / Stop.
-            var pending = Json.Obj(Json.Obj(data, "activity"), "pending_idle");
-            if (pending != null && Json.Str(pending, "auto_paused_at") != null && prompt == null && !locked)
-            {
-                ShowAutoPausedPrompt(Json.Str(pending, "auto_paused_at"));
-            }
+            FollowIdle(before);
 
             UpdateTray();
         }
@@ -553,9 +555,11 @@ namespace GoodErpTimer
             // The idle question.
             DateTime idleSince = IdleClock.IdleSince(lastInputUtc, lastExemptUtc);
             int promptAfter = (int)Json.Num(Json.Obj(state, "activity"), "idle_prompt_seconds", 120);
-            if (prompt == null && IdleClock.PromptDue(now, idleSince, locked, promptAfter))
+            if (idleSinceUtc == null && IdleClock.PromptDue(now, idleSince, locked, promptAfter))
             {
-                ShowIdlePrompt(idleSince);
+                idleSinceUtc = idleSince;
+                Render();
+                view.ShowIdle();
             }
         }
 
@@ -790,59 +794,99 @@ namespace GoodErpTimer
 
         // ================================================================== the idle question
 
-        private void ShowIdlePrompt(DateTime idleSinceUtc)
+        /// <summary>The server's own idle pause, waiting for an answer — or null.</summary>
+        private Dictionary<string, object> IdlePause()
         {
-            long entryId = (long)Json.Num(Running(), "id", 0);
-            int minutes = (int)Math.Max(1, Math.Round((DateTime.UtcNow - idleSinceUtc).TotalMinutes));
-            string since = idleSinceUtc.ToLocalTime().ToString("h:mm tt", CultureInfo.CurrentCulture);
-
-            prompt = IdleDialog.Show(
-                "Are you still working?",
-                "Your goodERP timer is running, but the keyboard and mouse have not been used since " + since
-                + " (" + minutes + (minutes == 1 ? " minute" : " minutes") + "). What should happen to this time?",
-                false,
-                async delegate(string decision)
-                {
-                    prompt = null;
-                    // Answered or closed, the clock starts again from now.
-                    lastExemptUtc = DateTime.UtcNow;
-                    if (decision == null || entryId <= 0)
-                    {
-                        return;
-                    }
-                    ApiResult res = await api.Send(store.Server, store.Token, "POST", "/api/timer/idle-decision", new Dictionary<string, object>
-                    {
-                        { "time_entry_id", entryId },
-                        { "idle_from", Times.Iso(idleSinceUtc) },
-                        { "idle_to", Times.Iso(DateTime.UtcNow) },
-                        { "decision", decision },
-                    });
-                    AdoptState(res.Ok ? res.Data : Json.Obj(res.Data, "state"));
-                });
+            var pending = Json.Obj(Json.Obj(state, "activity"), "pending_idle");
+            return EntryState() == "paused" && pending != null && Json.Str(pending, "auto_paused_at") != null ? pending : null;
         }
 
-        private void ShowAutoPausedPrompt(string pausedAtIso)
+        /// <summary>
+        /// After every answer from the server: it may have paused the timer while nobody was here (the
+        /// window comes up, or its choices become Back to work / End day), or the timer may have been
+        /// resumed or ended on the website, and then there is nothing left to ask.
+        /// </summary>
+        private void FollowIdle(Dictionary<string, object> before)
         {
-            DateTime? at = Times.Parse(pausedAtIso);
-            string time = at.HasValue ? at.Value.ToLocalTime().ToString("h:mm tt", CultureInfo.CurrentCulture) : "";
-
-            prompt = IdleDialog.Show(
-                "Your timer is paused",
-                "goodERP paused your timer at " + time + " because nobody was at the computer. Resume it when you are back.",
-                true,
-                async delegate(string decision)
+            var pause = IdlePause();
+            if (pause != null)
+            {
+                string from = Json.Str(pause, "idle_from");
+                bool open = idleSinceUtc.HasValue;
+                if (!open && (locked || idlePauseShown == from))
                 {
-                    prompt = null;
-                    lastExemptUtc = DateTime.UtcNow;
-                    if (decision == "resume")
-                    {
-                        await Act("/api/timer/resume");
-                    }
-                    else if (decision == "stop")
-                    {
-                        await Act("/api/timer/stop");
-                    }
-                });
+                    return;
+                }
+                idlePauseShown = from;
+                if (!open)
+                {
+                    idleSinceUtc = Times.Parse(from) ?? DateTime.UtcNow;
+                    Render();
+                    view.ShowIdle();
+                }
+                return;
+            }
+
+            var was = Json.Obj(before, "running");
+            bool moved = EntryState() != "running" || Json.Num(was, "id", -1) != Json.Num(Running(), "id", -2) || Json.Str(was, "state") != "running";
+            if (idleSinceUtc.HasValue && moved)
+            {
+                CloseIdle();
+            }
+        }
+
+        private void CloseIdle()
+        {
+            idleSinceUtc = null;
+            // Answered or closed, the idle clock starts again from now.
+            lastExemptUtc = DateTime.UtcNow;
+            view.EndIdle();
+            Render();
+        }
+
+        private async Task AnswerIdle(string decision)
+        {
+            if (!idleSinceUtc.HasValue || answering)
+            {
+                return;
+            }
+            // The server pauses an idle timer by itself, and this app hears of it up to a minute later.
+            // Ask first: "Keep time" on a timer already paused would keep nothing. When it is paused,
+            // the window stays, with Back to work / End day.
+            if (decision != null && IdlePause() == null)
+            {
+                answering = true;
+                await Sync();
+                answering = false;
+                if (!idleSinceUtc.HasValue || (IdlePause() != null && decision != "stop"))
+                {
+                    Render();
+                    return;
+                }
+            }
+            DateTime since = idleSinceUtc.Value;
+            bool paused = IdlePause() != null;
+            long entryId = (long)Json.Num(Running(), "id", 0);
+            CloseIdle();
+            if (decision == null || entryId <= 0)
+            {
+                return;
+            }
+            if (paused || decision == "resume")
+            {
+                await Act(decision == "stop" ? "/api/timer/stop" : "/api/timer/resume");
+                return;
+            }
+            ApiResult res = await api.Send(store.Server, store.Token, "POST", "/api/timer/idle-decision", new Dictionary<string, object>
+            {
+                { "time_entry_id", entryId },
+                { "idle_from", Times.Iso(since) },
+                { "idle_to", Times.Iso(DateTime.UtcNow) },
+                { "decision", decision },
+            });
+            online = !res.Offline;
+            AdoptState(res.Ok ? res.Data : Json.Obj(res.Data, "state"));
+            Render();
         }
 
         // ================================================================== pairing
@@ -912,6 +956,7 @@ namespace GoodErpTimer
             queue.Clear();
             store.SaveQueue(queue);
             state = null;
+            idleSinceUtc = null;
             UpdateTray();
             Render();
             view.Show();
