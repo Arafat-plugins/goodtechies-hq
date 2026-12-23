@@ -377,7 +377,21 @@ function apply(payload: NotificationRecent): void {
     // Reliability slice 5: a rise since the last successful read may chime (`lib/sound.ts`).
     // Brief 009: not for what belongs to the conversation on screen — those rows are left out of
     // the count the chime compares, so a reply in the thread you are reading stays quiet.
-    noteUnread('bell', Math.max(0, payload.unread_count - onScreenUnread(payload.notifications)));
+    noteUnread(
+        'bell',
+        Math.max(0, payload.unread_count - onScreenUnread(payload.notifications)),
+        newestIsMessage(payload.notifications),
+    );
+}
+
+/**
+ * Is the newest unread row a message's own row? Those ring once with the Messages count; anything
+ * else (a task, a comment, a leave request) is its own arrival and rings by itself.
+ */
+function newestIsMessage(rows: readonly NotificationRow[]): boolean | undefined {
+    const type = rows.find((row) => !row.is_read)?.type;
+
+    return type == null ? undefined : type.startsWith('message.') || type.startsWith('announcement.');
 }
 
 /**

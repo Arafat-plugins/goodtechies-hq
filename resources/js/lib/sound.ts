@@ -1,5 +1,7 @@
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
+import type { Chime, ChimeSource } from '@/lib/chimeRules';
+import { chimeHeld } from '@/lib/chimeRules';
 import { isSessionLive } from '@/lib/session';
 
 /**
@@ -166,16 +168,97 @@ export function playChime(): void {
 /**
  * Telegram's two message sounds (decided with the client, brief 009): one for a message that
  * arrives, one for a message of yours the server has accepted. Plain files under
- * `public/sounds/`, each played through ONE lazily created `HTMLAudioElement` that is reused —
- * rewound to the start each time, so two quick sends replay rather than stack up.
+ * `public/sounds/`, decoded once; a second play of the same one stops the first, so two quick
+ * sends replay rather than stack up.
  */
 // Polish 013: the sent sound is quieter than the arrival sound — it confirms your own action.
 // Polish 021: the `sent` FILE now rings for a bell notification (client: "swap the notification
 // and the sending sounds"), so it plays at the arrival volume; sending plays the chime instead.
 const MESSAGE_SOUND_VOLUME: Record<'received' | 'sent', number> = { received: 0.6, sent: 0.6 };
-const players: Partial<Record<'received' | 'sent', HTMLAudioElement>> = {};
+type SoundFile = 'received' | 'sent';
 
-function playFile(which: 'received' | 'sent'): void {
+const players: Partial<Record<SoundFile, HTMLAudioElement>> = {};
+const buffers: Partial<Record<SoundFile, Promise<AudioBuffer | null>>> = {};
+const playing: Partial<Record<SoundFile, AudioBufferSourceNode>> = {};
+
+function loadSound(ctx: AudioContext, which: SoundFile): Promise<AudioBuffer | null> {
+    return (buffers[which] ??= fetch(`/sounds/message-${which}.mp3`)
+        .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error('sound'))))
+        .then((bytes) => ctx.decodeAudioData(bytes))
+        .catch(() => {
+            // Offline just now: the next sound asks again.
+            delete buffers[which];
+
+            return null;
+        }));
+}
+
+/** Resolves to whether the context runs. A browser that wants a click first leaves it waiting. */
+async function running(ctx: AudioContext): Promise<boolean> {
+    if (ctx.state !== 'running') {
+        await Promise.race([ctx.resume().catch(() => undefined), new Promise((done) => setTimeout(done, 500))]);
+    }
+
+    return (ctx.state as AudioContextState) === 'running';
+}
+
+/**
+ * The first click or key press on the page: open the audio and load both sounds, so a sound can
+ * start in a tab that has since gone to the background.
+ */
+function primeSounds(): void {
+    window.removeEventListener('pointerdown', primeSounds, true);
+    window.removeEventListener('keydown', primeSounds, true);
+
+    if (boundUser === null || !readSoundEnabled(boundUser)) {
+        return;
+    }
+
+    const ctx = audioContext();
+
+    if (ctx !== null) {
+        void running(ctx);
+        void loadSound(ctx, 'received');
+        void loadSound(ctx, 'sent');
+    }
+}
+
+/**
+ * Through Web Audio, not an `<audio>` element: **Chrome will not load an audio element in a hidden
+ * tab until something has played in that page**, and holds the sound until the tab is shown again.
+ * That is the client's report of 23 Dec 2026 — the notification sound came only on going back to
+ * the tab — while a message rang, because a message sound had usually played there already.
+ * Measured in Chrome 159: element asked at 2.2 s hidden, heard at 5.6 s when shown; Web Audio at
+ * once. The element stays as the way out for a browser with no running audio context.
+ */
+function playFile(which: SoundFile): void {
+    void (async (): Promise<void> => {
+        const ctx = audioContext();
+
+        if (ctx !== null && (await running(ctx))) {
+            const buffer = await loadSound(ctx, which);
+
+            if (buffer !== null) {
+                const source = ctx.createBufferSource();
+                const gain = ctx.createGain();
+
+                gain.gain.value = MESSAGE_SOUND_VOLUME[which];
+                source.buffer = buffer;
+                source.connect(gain);
+                gain.connect(ctx.destination);
+                playing[which]?.stop();
+                playing[which] = source;
+                source.start();
+
+                return;
+            }
+        }
+
+        playElement(which);
+    })().catch(() => undefined);
+}
+
+function playElement(which: SoundFile): void {
     try {
         if (typeof Audio === 'undefined') {
             return;
@@ -225,38 +308,19 @@ export function playNotification(): void {
 
 /* ------------------------------------------------------------------ when it plays */
 
-export type ChimeSource = 'bell' | 'messages';
-
-/** At most one chime in this window, whichever count rose. */
-export const CHIME_QUIET_MS = 10_000;
-
-/**
- * One DM is TWO rises: the bell gains a *message.received* notification and the Messages total
- * goes up — read by different polls (15 s and 30 s) that can land up to one shell interval apart.
- * So a rise in the OTHER count within this window of a chime is the same arrival and stays quiet;
- * the same count rising again after `CHIME_QUIET_MS` is a new arrival and chimes.
- */
-export const CHIME_SAME_ARRIVAL_MS = 30_000;
+// Which rises stay quiet, and why: `lib/chimeRules.ts`.
+export type { ChimeSource } from '@/lib/chimeRules';
 
 let boundUser: number | null = null;
 
 /* ------------------------------------------------------------- shared between tabs (030) */
-
-/** A rise to the very count another tab already chimed for stays quiet this long. */
-const SHARED_SAME_COUNT_MS = 5 * 60_000;
-
-interface SharedChime {
-    at: number;
-    source: ChimeSource;
-    count: number;
-}
 
 function sharedChimeKey(): string | null {
     return boundUser === null ? null : `hq.chime.${boundUser}`;
 }
 
 /** The last chime any tab of this person played. localStorage: every tab of the origin sees it. */
-function readSharedChime(): SharedChime | null {
+function readSharedChime(): Chime | null {
     const key = sharedChimeKey();
 
     if (key === null) {
@@ -265,17 +329,17 @@ function readSharedChime(): SharedChime | null {
 
     try {
         const raw = window.localStorage.getItem(key);
-        const value = raw ? (JSON.parse(raw) as Partial<SharedChime>) : null;
+        const value = raw ? (JSON.parse(raw) as Partial<Chime>) : null;
 
         return value && typeof value.at === 'number' && typeof value.count === 'number' && (value.source === 'bell' || value.source === 'messages')
-            ? { at: value.at, source: value.source, count: value.count }
+            ? { at: value.at, source: value.source, count: value.count, aboutMessage: value.aboutMessage }
             : null;
     } catch {
         return null;
     }
 }
 
-function writeSharedChime(value: SharedChime): void {
+function writeSharedChime(value: Chime): void {
     const key = sharedChimeKey();
 
     if (key === null) {
@@ -289,8 +353,7 @@ function writeSharedChime(value: SharedChime): void {
     }
 }
 const previous: Record<ChimeSource, number | null> = { bell: null, messages: null };
-let lastChimeAt = 0;
-let lastChimeSource: ChimeSource | null = null;
+let lastChime: Chime | null = null;
 
 /**
  * Who is signed in on this page. Called from the shell's composables, which have the page
@@ -304,6 +367,11 @@ export function bindChimeUser(userId: number | null): void {
     boundUser = userId;
     previous.bell = null;
     previous.messages = null;
+
+    if (userId !== null && typeof window !== 'undefined') {
+        window.addEventListener('pointerdown', primeSounds, true);
+        window.addEventListener('keydown', primeSounds, true);
+    }
 }
 
 /**
@@ -319,50 +387,34 @@ export function rebaseUnread(source: ChimeSource, count: number): void {
 
 /**
  * A successful read of an unread count. Plays when it went UP compared with the previous read
- * of the same count — never on the first read, never on a fall, at most once per
- * `CHIME_QUIET_MS` (and not for the other half of one DM — `CHIME_SAME_ARRIVAL_MS`), never
- * while the session is not `ok`, and only with the switch on.
+ * of the same count — never on the first read, never on a fall, never while the session is not
+ * `ok`, only with the switch on, and not when `chimeHeld()` says it is an echo of the last one.
+ *
+ * `aboutMessage` is the bell's: is its newest unread row about a message? Leave it out when only
+ * the number is known.
  */
-export function noteUnread(source: ChimeSource, count: number): void {
+export function noteUnread(source: ChimeSource, count: number, aboutMessage?: boolean): void {
     const before = previous[source];
 
     previous[source] = count;
 
-    if (before === null || count <= before) {
+    if (before === null || count <= before || !soundAllowed()) {
         return;
     }
-
-    if (!soundAllowed()) {
-        return;
-    }
-
-    const now = Date.now();
 
     // Polish 030: the quiet windows are shared by every goodERP tab in this browser, so the
     // same arrival is heard once — not once per tab, nor again when you switch to another tab
     // whose own poll only now sees the rise.
     const shared = readSharedChime();
+    const last = shared !== null && shared.at >= (lastChime?.at ?? 0) ? shared : lastChime;
+    const next: Chime = { at: Date.now(), source, count, aboutMessage };
 
-    if (shared !== null) {
-        if (shared.source === source && count === shared.count && now - shared.at < SHARED_SAME_COUNT_MS) {
-            return;
-        }
-
-        lastChimeAt = Math.max(lastChimeAt, shared.at);
-        lastChimeSource = lastChimeAt === shared.at ? shared.source : lastChimeSource;
-    }
-
-    if (now - lastChimeAt < CHIME_QUIET_MS) {
+    if (chimeHeld(next, last)) {
         return;
     }
 
-    if (lastChimeSource !== null && lastChimeSource !== source && now - lastChimeAt < CHIME_SAME_ARRIVAL_MS) {
-        return;
-    }
-
-    lastChimeAt = now;
-    lastChimeSource = source;
-    writeSharedChime({ at: now, source, count });
+    lastChime = next;
+    writeSharedChime(next);
 
     // Brief 009: a message rise plays Telegram's incoming sound. Polish 021: the bell plays the
     // former send sound (and sending plays the former bell chime).

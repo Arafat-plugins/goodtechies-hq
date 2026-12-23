@@ -1731,6 +1731,12 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
   row, needs a task (manual entries always name one). Remote staff must update to extension 0.2.0 / app 1.1.0: older
   clients still work, but cannot answer the early-finish question, and their breaks have no reason.
 
+### Notification sound in a background tab — 23 Dec 2026 ✅ (decision 13-04)
+
+- Bell sounds waited for the tab to come back: Chrome holds an `<audio>` element in a hidden tab. Sounds now go
+  through Web Audio, and a task or comment notification rings even right after a message. `chimeRules.test.ts` (7).
+- Limit that stays: a page nobody has clicked or typed in since it loaded may not make a sound (browser rule).
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's
