@@ -298,7 +298,7 @@ it('allows two observances on one date, which the seeded year actually has', fun
         ->toThrow(QueryException::class);
 });
 
-it('puts the gazetted 2027 list on a running site, and never touches a date already filled in', function (): void {
+it('puts the 2027 list on a running site, and never touches a date already filled in', function (): void {
     $migration = require database_path('migrations/2026_12_23_0003_holidays_for_2027.php');
 
     // A new, empty database is the seeder's business.
@@ -310,17 +310,17 @@ it('puts the gazetted 2027 list on a running site, and never touches a date alre
     $migration->up();
 
     $list = Holiday::query()->inYear(2027)->orderBy('date')->get();
-    expect($list)->toHaveCount(28)
-        ->and($list->pluck('date')->map->toDateString()->unique())->toHaveCount(27)          // two on 20 May
+    expect($list)->toHaveCount(17)
+        ->and($list->pluck('date')->map->toDateString()->unique())->toHaveCount(17)
         ->and($list->firstWhere('name', 'Eid ul-Fitr')->date->toDateString())->toBe('2027-03-10')
         ->and($list->firstWhere('name', 'Eid ul-Adha')->date->toDateString())->toBe('2027-05-17')
         ->and($list->filter(fn (Holiday $day): bool => $day->date->toDateString() === '2027-12-16')->pluck('name')->all())->toBe(['Bijoy Dibosh'])
-        // The government's own count: seven fall on a Friday or a Saturday.
-        ->and($list->filter(fn (Holiday $day): bool => in_array($day->date->dayOfWeek, [5, 6], true)))->toHaveCount(7);
+        // Fridays and Saturdays are the weekly days off already (decision 13-12).
+        ->and($list->filter(fn (Holiday $day): bool => in_array($day->date->dayOfWeek, [5, 6], true)))->toBeEmpty();
 
     // Run again: nothing twice.
     $migration->up();
-    expect(Holiday::query()->inYear(2027)->count())->toBe(28);
+    expect(Holiday::query()->inYear(2027)->count())->toBe(17);
 });
 
 /* ============================================ the seeded agency, end to end */
@@ -375,4 +375,22 @@ it('always offers the current year in the switcher, even with nothing in it', fu
     aHoliday('2028-01-01', 'A holiday somebody entered early');
 
     expect(app(HolidayService::class)->years())->toBe([$current, 2028]);
+});
+
+it('lists no 2027 holiday on a weekly day off, nor one the client works on (decision 13-12)', function (): void {
+    $list = collect(HolidaySeeder::listFor(2027));
+
+    expect($list)->toHaveCount(17)
+        ->and($list->filter(fn (array $day): bool => in_array(Carbon::parse($day['date'])->dayOfWeek, [Carbon::FRIDAY, Carbon::SATURDAY], true)))->toBeEmpty()
+        ->and($list->filter(fn (array $day): bool => preg_match('/Christmas|Solidarity|Durga|Janmashtami|Buddha/', $day['name']) === 1))->toBeEmpty();
+});
+
+it('takes exactly those days off a running site, and leaves the Admin\'s own', function (): void {
+    foreach ([['2027-05-20', 'Buddha Purnima'], ['2027-05-20', 'Eid ul-Adha holiday'], ['2027-12-25', 'Office picnic'], ['2027-12-25', 'Christmas Day']] as [$date, $name]) {
+        Holiday::query()->create(['date' => $date, 'name' => $name]);
+    }
+
+    (require database_path('migrations/2026_12_23_0006_company_holidays_for_2027.php'))->up();
+
+    expect(Holiday::query()->whereYear('date', 2027)->orderBy('date')->pluck('name')->all())->toBe(['Eid ul-Adha holiday', 'Office picnic']);
 });

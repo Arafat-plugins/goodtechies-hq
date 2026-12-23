@@ -1758,6 +1758,8 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
 ### Holidays for 2027 — 23 Dec 2026 ✅ (decision 13-08)
 
 - The gazetted list: 28 rows on 27 dates, on a running site through migration `2026_12_23_0003`.
+- Then the client's own list (decision 13-12): 17 days, without the five they work on and without Fridays and Saturdays,
+  through `2026_12_23_0006`. It deletes rows, so deploy with `deploy-live.bat allow-db-changes`.
 
 ### Recording on phones, idle after five minutes — 23 Dec 2026 ✅ (decisions 13-09, 13-10)
 
