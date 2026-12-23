@@ -45,6 +45,9 @@ Route::middleware(['auth:sanctum', 'remote-timer'])->group(function (): void {
     Route::post('/timer/stop', [TimerController::class, 'stop'])
         ->middleware('abilities:timer:track')
         ->name('api.timer.stop');
+    Route::post('/timer/entries', [TimerController::class, 'addTime'])
+        ->middleware('abilities:timer:track')
+        ->name('api.timer.entries');
     Route::post('/timer/heartbeat', HeartbeatController::class)
         ->middleware('abilities:timer:heartbeat')
         ->name('api.timer.heartbeat');

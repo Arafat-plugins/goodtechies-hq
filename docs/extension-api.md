@@ -35,6 +35,7 @@ this file disagree, this file wins until a decision changes it. Dates are ISO 86
 | `POST /api/timer/pause` | `timer:track` | `{time_entry_id, reason?, note?}` | `200 State`. A break: `reason` ∈ `break_reasons[].code`, `note` required for `other` (≤ 200). Optional only for clients before 0.2.0 |
 | `POST /api/timer/resume` | `timer:track` | `{time_entry_id}` | `200 State` |
 | `POST /api/timer/stop` | `timer:track` | `{time_entry_id}` | `200 State` |
+| `POST /api/timer/entries` | `timer:track` | `{started_at, ended_at, reason, task_id?}` | `201 State`. Time worked with the timer off (decision 13-05), at most 31 days back; no task is general work. Always waits for an Admin; in no total until then. `422 time_overlaps` when it covers time already recorded |
 | `POST /api/timer/heartbeat` | `timer:heartbeat` | `{time_entry_id, client_uuid, samples:[Sample]}` (1–120 samples) | `200 State + {accepted, repeated, rejected:[{minute, reason}]}` |
 | `POST /api/timer/idle-decision` | `timer:track` | `{time_entry_id, idle_from, idle_to, decision}` | `200 State + {decision:{idle_from, decision, discarded_seconds, repeated}}` |
 
@@ -88,7 +89,9 @@ The web timer's `TimerState` (`BuildsTimerState`, `TimeEntryResource`) **plus** 
   "last_stop": null | { "entry_id": 41, "task": "…", "ended_at": "…", "reason": "…" | null, "by_server": true },
   "today": { "date": "2026-10-05", "counted_seconds": 9120, "pending_seconds": 0, "target_seconds": 18000,
              // 23 Dec 2026 (§4a): finished counted time per task today; task_id null = general work.
-             "by_task": [ { "task_id": 12, "title": "…", "project": "…", "seconds": 1800 }, { "task_id": null, "title": null, "project": null, "seconds": 1200 } ] },
+             "by_task": [ { "task_id": 12, "title": "…", "project": "…", "seconds": 1800 }, { "task_id": null, "title": null, "project": null, "seconds": 1200 } ],
+             "break_seconds": 900 },              // finished breaks today, idle pauses left out
+  "waiting_seconds": 3600,                        // added by hand, any day, not decided yet
   // 23 Dec 2026 (§4a). `break`: the open break while paused. `break_reasons`: the list to offer.
   // `early_finish`: only while nothing runs — the short day a reason is owed for, so ask before Start work.
   "break": null | { "reason": "lunch" | null, "label": "Lunch", "note": null, "started_at": "…" },

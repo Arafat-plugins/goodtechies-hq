@@ -201,6 +201,27 @@ namespace GoodErpTimer
             return parsed.UtcDateTime;
         }
 
+        /// <summary>A time of day as people type it: "9", "9:30", "930", "2:15 pm", "14.15". Null when it is not one.</summary>
+        public static TimeSpan? ClockTime(string text)
+        {
+            Match m = Regex.Match((text ?? "").Trim().ToLowerInvariant(), @"^(\d{1,2})(?:[:. ]?([0-5]\d))?\s*([ap])?\.?m?\.?$");
+            if (!m.Success)
+            {
+                return null;
+            }
+            int hour = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            int minute = m.Groups[2].Success ? int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
+            if (m.Groups[3].Success)
+            {
+                if (hour < 1 || hour > 12)
+                {
+                    return null;
+                }
+                hour = hour % 12 + (m.Groups[3].Value == "p" ? 12 : 0);
+            }
+            return hour > 23 ? (TimeSpan?)null : new TimeSpan(hour, minute, 0);
+        }
+
         public static string Duration(double totalSeconds)
         {
             long s = (long)Math.Max(0, Math.Floor(totalSeconds));
@@ -401,7 +422,7 @@ namespace GoodErpTimer
 
     /// <summary>
     /// The modern window's small rules (December 2026): a project's initials and colour, the week's
-    /// label, the chart's scale and the recent-task list. Here, not in Ui.cs, so SelfTest checks them.
+    /// label and the chart's scale. Here, not in Ui.cs, so SelfTest checks them.
     /// </summary>
     public static class Look
     {
@@ -454,14 +475,6 @@ namespace GoodErpTimer
             int step = hours <= 4 ? 1 : hours <= 8 ? 2 : hours <= 16 ? 4 : 6;
             int length = Math.Max(4, (int)Math.Ceiling(hours / (double)step) * step);
             return new[] { length, step };
-        }
-
-        /// <summary>The task just started goes first; at most `max`, no repeats.</summary>
-        public static List<long> PushRecent(IEnumerable<long> recent, long id, int max)
-        {
-            var list = new List<long> { id };
-            list.AddRange((recent ?? new long[0]).Where(x => x != id));
-            return list.Take(max).ToList();
         }
     }
 

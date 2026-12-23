@@ -32,8 +32,6 @@ namespace GoodErpTimer
         private readonly MainView view = new MainView();
         private bool online = true;
         private DateTime tasksLoadedUtc = DateTime.MinValue;
-        private string nowState;
-        private string nowProgram;
 
         private Icon iconIdle;
         private Icon iconRunning;
@@ -60,6 +58,7 @@ namespace GoodErpTimer
         private bool locked;
         private DateTime lastExemptUtc = DateTime.MinValue;
         private DateTime manualMeetingUntilUtc = DateTime.MinValue;
+        private DateTime manualMeetingSinceUtc = DateTime.MinValue;
         private System.Windows.Window prompt;
 
         private ToolStripMenuItem statusItem;
@@ -121,6 +120,7 @@ namespace GoodErpTimer
             view.Resume = delegate { var t = Act("/api/timer/resume"); };
             view.EndDay = delegate { var t = Act("/api/timer/stop"); };
             view.MeetingChanged = delegate(bool on) { SetMeeting(on); };
+            view.AddTime = AddTime;
             view.AutostartChanged = delegate(bool on) { Store.StartsWithWindows = on; };
             view.OpenSite = OpenSite;
             view.Disconnect = delegate { var t = Disconnect(); };
@@ -173,12 +173,46 @@ namespace GoodErpTimer
                 Elapsed = Elapsed(),
                 TodayCounted = Json.Num(today, "counted_seconds", 0),
                 TodayTarget = Json.Num(today, "target_seconds", 0),
-                NowState = nowState,
-                NowProgram = nowProgram,
                 Meeting = DateTime.UtcNow < manualMeetingUntilUtc,
+                MeetingSeconds = (DateTime.UtcNow - manualMeetingSinceUtc).TotalSeconds,
+                BreakSeconds = BreakSeconds(),
+                TodayBreaks = Json.Num(today, "break_seconds", 0),
+                WaitingSeconds = Json.Num(state, "waiting_seconds", 0),
                 Autostart = Store.StartsWithWindows,
-                Recent = store.RecentTasks,
             });
+        }
+
+        /// <summary>How long the break going on now has lasted, by the server's clock.</summary>
+        private double BreakSeconds()
+        {
+            DateTime? since = Times.Parse(Json.Str(Json.Obj(state, "break"), "started_at"));
+            return since.HasValue ? Math.Max(0, (DateTime.UtcNow.AddSeconds(offsetSeconds) - since.Value).TotalSeconds) : 0;
+        }
+
+        /// <summary>Time worked with the timer off: it waits for the Admin (decision 13-05). Null when sent.</summary>
+        private async Task<string> AddTime(DateTime fromLocal, DateTime toLocal, long? taskId, string reason)
+        {
+            ApiResult res = await api.Send(store.Server, store.Token, "POST", "/api/timer/entries", new Dictionary<string, object>
+            {
+                { "started_at", Times.Iso(fromLocal.ToUniversalTime()) },
+                { "ended_at", Times.Iso(toLocal.ToUniversalTime()) },
+                { "task_id", taskId.HasValue ? (object)taskId.Value : null },
+                { "reason", reason },
+            });
+            online = !res.Offline;
+            if (res.Status == 401)
+            {
+                Unpaired();
+                return "This computer is no longer connected.";
+            }
+            if (!res.Ok)
+            {
+                return res.Offline ? "goodERP could not be reached."
+                    : res.Status == 404 ? "goodERP on the server needs its update first."
+                    : (Json.Str(res.Data, "message") ?? "The time could not be sent.");
+            }
+            AdoptState(res.Data);
+            return null;
         }
 
         private int? weekAsked;
@@ -278,7 +312,7 @@ namespace GoodErpTimer
             pauseItem = new ToolStripMenuItem("Take a break…", null, delegate { OpenWindow(false); view.AskBreak(); });
             resumeItem = new ToolStripMenuItem("Back to work", null, delegate { var t = Act("/api/timer/resume"); });
             stopItem = new ToolStripMenuItem("End day", null, delegate { var t = Act("/api/timer/stop"); });
-            meetingItem = new ToolStripMenuItem("I'm in a meeting or call (60 minutes)", null, delegate { SetMeeting(DateTime.UtcNow >= manualMeetingUntilUtc); });
+            meetingItem = new ToolStripMenuItem("In a meeting (time counts)", null, delegate { SetMeeting(DateTime.UtcNow >= manualMeetingUntilUtc); });
             var windowItem = new ToolStripMenuItem("Open goodERP Timer", null, delegate { OpenWindow(false); });
             windowItem.Font = new Font(windowItem.Font, FontStyle.Bold);
             var openItem = new ToolStripMenuItem("Open goodERP", null, delegate { OpenSite(); });
@@ -516,10 +550,6 @@ namespace GoodErpTimer
                 }
             }
 
-            // Said to the person in the window's "Right now" card: exactly what this minute records.
-            nowProgram = locked ? null : Activity.ForegroundProgram();
-            nowState = Classifier.State(!locked && sinceInput < 60, locked, micInUse, meeting, audio);
-
             // The idle question.
             DateTime idleSince = IdleClock.IdleSince(lastInputUtc, lastExemptUtc);
             int promptAfter = (int)Json.Num(Json.Obj(state, "activity"), "idle_prompt_seconds", 120);
@@ -690,7 +720,6 @@ namespace GoodErpTimer
             if (taskId.HasValue)
             {
                 store.LastProject = project;
-                store.RecentTasks = Look.PushRecent(store.RecentTasks, taskId.Value, 8);
                 store.Save();
             }
             lastExemptUtc = DateTime.UtcNow;
@@ -707,6 +736,7 @@ namespace GoodErpTimer
             }
             if (path == "/api/timer/stop" || path == "/api/timer/pause")
             {
+                manualMeetingUntilUtc = DateTime.MinValue; // a meeting ends with the day, or with a break
                 await Flush();
             }
             var body = new Dictionary<string, object> { { "time_entry_id", entryId } };
@@ -740,6 +770,7 @@ namespace GoodErpTimer
 
         private void SetMeeting(bool on)
         {
+            manualMeetingSinceUtc = DateTime.UtcNow;
             manualMeetingUntilUtc = on ? DateTime.UtcNow.AddMinutes(60) : DateTime.MinValue;
             lastExemptUtc = DateTime.UtcNow;
             Render();

@@ -1242,6 +1242,7 @@ function permissionMatrix(): array
         ['POST', 'api/timer/pause', $apiAction],
         ['POST', 'api/timer/resume', $apiAction],
         ['POST', 'api/timer/stop', $apiAction],
+        ['POST', 'api/timer/entries', $apiAction],
         ['POST', 'api/timer/heartbeat', $apiAction],
         ['POST', 'api/timer/idle-decision', $apiAction],
         // Pairing from Profile: remote timer users only. The device is Tapu's, so it is absent

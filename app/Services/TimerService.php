@@ -935,23 +935,27 @@ class TimerService
      * Always carries a reason — the Form Request requires one — and counts toward totals only
      * when `settings.manual_time_requires_approval` is off. When it is on the row is written
      * with `approved_at` null and is reported as awaiting approval rather than hidden.
+     *
+     * No task is general work (decision 13-05). `$alwaysApprove` is the Windows app's "Add time":
+     * the client asked that it counts only once an Admin accepts it, whatever the setting says.
      */
     public function manualEntry(
         Employee $employee,
-        Task $task,
+        ?Task $task,
         Carbon $startedAt,
         Carbon $endedAt,
         string $reason,
         User $actor,
+        bool $alwaysApprove = false,
     ): TimeEntry {
         $this->assertSaneRange($startedAt, $endedAt);
 
-        $requiresApproval = (bool) $this->settings->get('manual_time_requires_approval');
+        $requiresApproval = $alwaysApprove || (bool) $this->settings->get('manual_time_requires_approval');
 
         $entry = TimeEntry::create([
             'employee_id' => $employee->getKey(),
-            'task_id' => $task->getKey(),
-            'project_id' => $task->project_id,
+            'task_id' => $task?->getKey(),
+            'project_id' => $task?->project_id,
             'work_date' => $this->workDate($startedAt),
             'started_at' => $startedAt,
             'ended_at' => $endedAt,
@@ -965,9 +969,25 @@ class TimerService
             'approved_by' => $requiresApproval ? null : $actor->getKey(),
         ]);
 
-        $this->refreshTaskTotal((int) $task->getKey());
+        $this->refreshTaskTotal((int) $task?->getKey());
 
         return $entry;
+    }
+
+    /**
+     * This person's own time that `$startedAt`–`$endedAt` would count twice: finished, running or
+     * waiting for approval. Refused rows are not time, and an office breakdown is a split of it.
+     */
+    public function overlapping(Employee $employee, Carbon $startedAt, Carbon $endedAt): ?TimeEntry
+    {
+        return TimeEntry::query()
+            ->where('employee_id', $employee->getKey())
+            ->where('counts_toward_hours', true)
+            ->whereNull('rejected_at')
+            ->where('started_at', '<', $endedAt)
+            ->where(fn (Builder $query) => $query->whereNull('ended_at')->orWhere('ended_at', '>', $startedAt))
+            ->orderBy('started_at')
+            ->first();
     }
 
     /**

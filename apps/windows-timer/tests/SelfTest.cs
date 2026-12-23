@@ -114,6 +114,19 @@ internal static class SelfTest
         Equal(2, Json.List(d, "tasks").Count, "list");
         Check(Json.Read("not json") == null, "bad JSON is null, not an exception");
 
+        // ---- a typed time of day (Add time)
+        Equal(new TimeSpan(9, 0, 0), Times.ClockTime("9"), "9");
+        Equal(new TimeSpan(9, 30, 0), Times.ClockTime(" 9:30 "), "9:30");
+        Equal(new TimeSpan(9, 30, 0), Times.ClockTime("930"), "930");
+        Equal(new TimeSpan(14, 15, 0), Times.ClockTime("14.15"), "14.15");
+        Equal(new TimeSpan(14, 15, 0), Times.ClockTime("2:15 PM"), "2:15 PM");
+        Equal(new TimeSpan(0, 5, 0), Times.ClockTime("12:05 am"), "12:05 am");
+        Equal(new TimeSpan(12, 0, 0), Times.ClockTime("12pm"), "12pm");
+        foreach (string bad in new[] { "", null, "abc", "25:00", "9:75", "13 pm", "0 am", "9:3" })
+        {
+            Check(Times.ClockTime(bad) == null, "not a time: " + bad);
+        }
+
         // ---- the modern window's rules
         Equal("WR", Look.Initials("Website redesign"), "initials of two words");
         Equal("WE", Look.Initials("Website"), "initials of one word");
@@ -128,7 +141,6 @@ internal static class SelfTest
         Equal("4,1", string.Join(",", Look.Axis(0)), "an empty week still has an axis");
         Equal("6,2", string.Join(",", Look.Axis(5.5 * 3600)), "5.5 h");
         Equal("12,4", string.Join(",", Look.Axis(9 * 3600)), "9 h");
-        Equal("3,7,1,9", string.Join(",", Look.PushRecent(new long[] { 7, 3, 1, 9, 4 }, 3, 4)), "recent tasks");
         var colours = new ProjectColours();
         colours.Reset(new[] { "Website", "App", "website", null });
         Equal(0, colours.Index(""), "no project sorts first");

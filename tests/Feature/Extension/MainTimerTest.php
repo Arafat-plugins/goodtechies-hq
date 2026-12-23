@@ -5,10 +5,13 @@ use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\Project;
 use App\Models\Schedule;
+use App\Models\Setting;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TimeEntryBreak;
+use App\Models\User;
 use App\Services\ExtensionPairingService;
+use App\Services\SettingsService;
 use App\Services\TimerService;
 use App\Services\WorkDayService;
 use App\Support\BreakReason;
@@ -16,6 +19,7 @@ use App\Support\RoleName;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
@@ -300,3 +304,76 @@ it('shows a person only their own break and early finish', function (): void {
     // And cannot pause or end somebody else's day.
     $this->withToken($this->token)->postJson('/api/timer/pause', ['time_entry_id' => $otherEntry->id, 'reason' => 'lunch'])->assertNotFound();
 })->group('permissions');
+
+/* ============================================================== added time (decision 13-05) */
+
+function MAIN_add(mixed $test, string $from, string $to, array $extra = []): TestResponse
+{
+    return $test->withToken($test->token)->postJson('/api/timer/entries', [
+        'started_at' => Carbon::parse($from)->toIso8601String(), 'ended_at' => Carbon::parse($to)->toIso8601String(),
+        'reason' => 'Forgot to start the timer', ...$extra,
+    ]);
+}
+
+it('adds forgotten time as general work that counts only once an Admin accepts it', function (): void {
+    // Whatever the setting says: the client asked for an Admin's yes.
+    Setting::query()->where('key', 'manual_time_requires_approval')->update(['value' => json_encode(false)]);
+    Cache::flush();
+    expect((bool) app(SettingsService::class)->get('manual_time_requires_approval'))->toBeFalse();
+
+    MAIN_add($this, '2026-09-24 08:00', '2026-09-24 09:30')->assertCreated()
+        ->assertJsonPath('today.counted_seconds', 0)
+        ->assertJsonPath('waiting_seconds', 5400);
+
+    $entry = TimeEntry::query()->sole();
+    expect($entry->task_id)->toBeNull()->and($entry->awaitsApproval())->toBeTrue()->and($entry->reason)->toBe('Forgot to start the timer');
+
+    app(TimerService::class)->approve($entry, User::factory()->create());
+
+    $this->withToken($this->token)->getJson('/api/timer/state')
+        ->assertJsonPath('today.counted_seconds', 5400)
+        ->assertJsonPath('waiting_seconds', 0);
+});
+
+it('can add the time to one of their tasks, and to nobody else\'s', function (): void {
+    MAIN_add($this, '2026-09-23 14:00', '2026-09-23 15:00', ['task_id' => $this->task->id])->assertCreated();
+    expect(TimeEntry::query()->sole()->project_id)->toBe($this->task->project_id);
+
+    $foreign = Task::factory()->create();
+    MAIN_add($this, '2026-09-23 16:00', '2026-09-23 17:00', ['task_id' => $foreign->id])->assertNotFound();
+})->group('permissions');
+
+it('refuses time that is already recorded, still running, in the future, too old or unexplained', function (): void {
+    MAIN_day($this->tapu, $this->task, '2026-09-23', 3600); // 10:00–11:00
+    MAIN_add($this, '2026-09-23 10:30', '2026-09-23 12:00')->assertUnprocessable()->assertJsonPath('error', 'time_overlaps');
+    MAIN_add($this, '2026-09-23 11:00', '2026-09-23 12:00')->assertCreated();   // touching is not overlapping
+    MAIN_add($this, '2026-09-23 11:30', '2026-09-23 11:45')->assertUnprocessable(); // waiting time too
+
+    MAIN_start($this, null, ['early_reason' => 'Doctor']);
+    MAIN_add($this, '2026-09-24 09:50', '2026-09-24 10:00')->assertCreated();
+    Carbon::setTestNow('2026-09-24 11:00:00');
+    MAIN_add($this, '2026-09-24 10:10', '2026-09-24 10:40')->assertUnprocessable()->assertJsonPath('error', 'time_overlaps');
+    MAIN_add($this, '2026-09-25 10:00', '2026-09-25 11:00')->assertUnprocessable();
+    MAIN_add($this, '2026-08-01 10:00', '2026-08-01 11:00')->assertUnprocessable();
+    MAIN_add($this, '2026-09-22 10:00', '2026-09-22 09:00')->assertUnprocessable();
+    MAIN_add($this, '2026-09-22 10:00', '2026-09-22 11:00', ['reason' => ''])->assertUnprocessable();
+});
+
+it('lets somebody add time where another person has some', function (): void {
+    MAIN_day(MAIN_remote(), $this->task, '2026-09-23', 3600);
+    MAIN_add($this, '2026-09-23 10:00', '2026-09-23 11:00')->assertCreated()->assertJsonPath('waiting_seconds', 3600);
+})->group('permissions');
+
+it('counts today\'s finished breaks, without the system\'s idle pauses', function (): void {
+    $id = MAIN_start($this)->json('running.id');
+    $timer = app(TimerService::class);
+
+    foreach ([[30, 45, BreakReason::Lunch], [50, 60, BreakReason::Auto], [70, 75, null]] as [$from, $to, $why]) {
+        MAIN_at($from);
+        $timer->pause(TimeEntry::query()->find($id), null, $why);
+        MAIN_at($to);
+        $timer->resume(TimeEntry::query()->find($id));
+    }
+
+    $this->withToken($this->token)->getJson('/api/timer/state')->assertJsonPath('today.break_seconds', 20 * 60);
+});

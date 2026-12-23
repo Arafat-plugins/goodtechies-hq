@@ -1,7 +1,7 @@
 <!--
     goodERP Timer — the main window (December 2026, the owner's reference design). Opened from the
     tray icon; closing it hides it to the tray. Three tabs once connected:
-      Timer   — today's ring (time against the daily target), Stop / Pause, and the tasks to start
+      Timer   — today's ring (time against the daily target), Break / End day, the task being timed, Add time
       Tasks   — every open task, searchable, grouped by project
       Reports — "Tracker hours": the week's hours per day and per project
     Every named element is wired up in Ui.cs (MainView); the ring, bars and task pills are drawn there.
@@ -25,11 +25,14 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Border Width="30" Height="30" CornerRadius="9" Background="{DynamicResource Logo}">
+            <Border x:Name="LogoBox" Width="30" Height="30" CornerRadius="9" Background="{DynamicResource Logo}">
                 <Image x:Name="LogoImage" Width="30" Height="30" />
             </Border>
             <TextBlock x:Name="UserLine" Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Text="Not connected"
                        FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" />
+            <!-- Reports has only its title up here, so the whole page fits without scrolling. -->
+            <TextBlock x:Name="TopTitle" Grid.ColumnSpan="2" Text="Reports" FontFamily="{StaticResource Display}" FontSize="26" FontWeight="Bold"
+                       Foreground="{DynamicResource Text}" VerticalAlignment="Center" Margin="0,2,0,8" Visibility="Collapsed" />
             <Border x:Name="StatusPill" Grid.Column="2" CornerRadius="12" Padding="10,4" VerticalAlignment="Center"
                     Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
                 <StackPanel Orientation="Horizontal">
@@ -91,6 +94,8 @@
                                        FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource Text}" />
                             <TextBlock x:Name="PercentText" Text="0%" FontFamily="{StaticResource Display}" FontSize="22"
                                        FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource Text}" />
+                            <TextBlock x:Name="BreakText" Text="" FontSize="13.5" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource Warn}" Margin="0,4,0,0" Visibility="Collapsed" />
                         </StackPanel>
                     </Grid>
 
@@ -119,36 +124,17 @@
                             <TextBlock Text="Start work" FontSize="15" />
                         </StackPanel>
                     </Button>
-
-                    <!-- Right now: what is being recorded, said to the person it is about -->
-                    <Border x:Name="NowChip" CornerRadius="14" Background="{DynamicResource Card2}" Padding="12,9" Margin="0,14,0,0"
-                            ToolTip="While the timer runs, goodERP records the program in front, whether you are active, and whether sound or the microphone is on. Never window titles, files, typing or screenshots.">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Ellipse x:Name="NowDot" Width="9" Height="9" Fill="{DynamicResource Success}" VerticalAlignment="Center" Margin="0,0,9,0" />
-                            <TextBlock x:Name="NowText" Grid.Column="1" Text="Active" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Text}" />
-                            <TextBlock Grid.Column="2" Text="&#xE946;" FontFamily="{StaticResource Icons}" FontSize="12" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                        </Grid>
-                    </Border>
                 </StackPanel>
             </Border>
 
-            <Grid Margin="2,2,2,4">
-                <TextBlock Text="Task" Style="{StaticResource SectionTitle}" />
-                <Button x:Name="AllTasksButton" Style="{StaticResource LinkButton}" Content="All tasks" HorizontalAlignment="Right" VerticalAlignment="Center" />
-            </Grid>
-            <TextBlock x:Name="TaskHint" Style="{StaticResource SmallText}" Margin="2,0,2,10"
-                       Text="The day's time counts from Start work. Pick a task to record how long it took; stopping it goes back to general work." />
             <TextBlock x:Name="StartError" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="2,0,0,10" Visibility="Collapsed" />
-            <StackPanel x:Name="QuickTasks" />
+            <!-- Only the task being timed, started from the Tasks tab; stopping it takes it away. -->
+            <StackPanel x:Name="RunningTask" />
 
-            <Border x:Name="MeetingCard" Style="{StaticResource CardStyle}" Padding="18,12" Margin="0,4,0,0">
-                <CheckBox x:Name="MeetingSwitch" Style="{StaticResource SwitchToggle}" Content="I'm in a meeting or call (60 min)" />
-            </Border>
+            <Grid Margin="4,2,4,0">
+                <Button x:Name="AddTimeButton" Style="{StaticResource LinkButton}" Content="+ Add time" FontSize="13.5" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                <TextBlock x:Name="WaitingText" Text="" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource Warn}" />
+            </Grid>
         </StackPanel>
 
         <!-- ============================================================ Tasks -->
@@ -159,61 +145,63 @@
                        Foreground="{DynamicResource Muted}" Visibility="Collapsed" />
         </StackPanel>
 
-        <!-- ============================================================ Reports -->
+        <!-- ============================================================ Reports: fits without scrolling -->
         <StackPanel x:Name="WeekPage" Visibility="Collapsed">
-            <Grid Margin="0,0,0,18">
+            <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button x:Name="PrevWeek" Style="{StaticResource CircleButton}" Content="&#xE76B;" AutomationProperties.Name="Previous week" />
-                <Border Grid.Column="1" Margin="8,0" CornerRadius="22" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+                <Button x:Name="PrevWeek" Style="{StaticResource CircleButton}" Width="38" Height="38" Content="&#xE76B;" AutomationProperties.Name="Previous week" />
+                <Border Grid.Column="1" Margin="8,0" CornerRadius="19" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
                     <TextBlock x:Name="WeekLabel" Text="This week" HorizontalAlignment="Center" VerticalAlignment="Center"
                                FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Text}" />
                 </Border>
-                <Button x:Name="NextWeek" Grid.Column="2" Style="{StaticResource CircleButton}" Content="&#xE76C;" AutomationProperties.Name="Next week" />
+                <Button x:Name="NextWeek" Grid.Column="2" Style="{StaticResource CircleButton}" Width="38" Height="38" Content="&#xE76C;" AutomationProperties.Name="Next week" />
             </Grid>
+            <TextBlock x:Name="WeekError" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="4,0,4,10" Visibility="Collapsed" />
 
-            <TextBlock Text="Tracker hours" Style="{StaticResource SectionTitle}" Margin="2,0,0,10" />
-            <Border Style="{StaticResource CardStyle}" Padding="18,16">
+            <Border Style="{StaticResource CardStyle}" Padding="16,12" Margin="0,0,0,12">
                 <StackPanel>
-                    <Grid Margin="0,0,0,14">
+                    <Grid Margin="0,0,0,8">
                         <StackPanel>
-                            <TextBlock Text="Total" FontSize="13" Foreground="{DynamicResource Text}" />
-                            <TextBlock x:Name="WeekTotal" Text="0:00" FontFamily="{StaticResource Display}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource Text}" />
+                            <TextBlock Text="Tracker hours" FontSize="13" Foreground="{DynamicResource Text}" />
+                            <TextBlock x:Name="WeekTotal" Text="0:00" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource Text}" />
                         </StackPanel>
                         <StackPanel x:Name="TopProjectBox" HorizontalAlignment="Right">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Border x:Name="TopDot" Width="10" Height="10" CornerRadius="3" Margin="0,0,6,0" VerticalAlignment="Center" />
                                 <TextBlock x:Name="TopName" Text="" FontSize="13" Foreground="{DynamicResource Text}" MaxWidth="170" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                            <TextBlock x:Name="TopHours" Text="" HorizontalAlignment="Right" FontFamily="{StaticResource Display}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource Text}" />
+                            <TextBlock x:Name="TopHours" Text="" HorizontalAlignment="Right" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource Text}" />
                         </StackPanel>
                     </Grid>
                     <Grid>
                         <UniformGrid x:Name="GridLines" Rows="1" Margin="24,0,0,0" />
                         <StackPanel x:Name="Bars" />
                     </Grid>
-                    <Grid x:Name="AxisRow" Margin="24,8,0,0" />
+                    <Grid x:Name="AxisRow" Margin="24,4,0,0" />
                 </StackPanel>
             </Border>
 
-            <TextBlock Text="Grouped by project" Style="{StaticResource SectionTitle}" Margin="2,2,0,10" />
-            <Border Style="{StaticResource CardStyle}" Padding="18,16">
+            <Border Style="{StaticResource CardStyle}" Padding="16,12" Margin="0">
                 <StackPanel>
-                    <Grid Width="250" Height="140" HorizontalAlignment="Center">
-                        <Canvas x:Name="Donut" Width="250" Height="140" />
-                        <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,2">
-                            <TextBlock x:Name="DonutTotal" Text="0:00" HorizontalAlignment="Center" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Text}" />
-                            <TextBlock Text="this week" HorizontalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource Muted}" />
-                        </StackPanel>
+                    <TextBlock Text="Grouped by project" FontSize="13" Foreground="{DynamicResource Text}" Margin="0,0,0,8" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Width="124" Height="72" VerticalAlignment="Center">
+                            <Canvas x:Name="Donut" Width="124" Height="72" />
+                            <TextBlock x:Name="DonutTotal" Text="0:00" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                                       FontFamily="{StaticResource Display}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource Text}" />
+                        </Grid>
+                        <StackPanel x:Name="Legend" Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" MinHeight="96" />
                     </Grid>
-                    <StackPanel x:Name="Legend" Margin="0,14,0,0" />
                 </StackPanel>
             </Border>
-            <TextBlock x:Name="WeekNote" Style="{StaticResource SmallText}" Margin="4,0,4,0"
-                       Text="Finished, approved hours. The session running now is added when you stop it." />
         </StackPanel>
     </StackPanel>
     </ScrollViewer>

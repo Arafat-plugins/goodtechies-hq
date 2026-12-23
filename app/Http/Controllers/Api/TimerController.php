@@ -6,6 +6,7 @@ use App\Exceptions\EarlyFinishReasonRequired;
 use App\Exceptions\TimerStateException;
 use App\Http\Controllers\Concerns\BuildsTimerState;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Extension\AddTimeRequest;
 use App\Http\Requests\Extension\PauseEntryRequest;
 use App\Http\Requests\Extension\TimerEntryRequest;
 use App\Http\Requests\Time\StartTimerRequest;
@@ -172,6 +173,40 @@ class TimerController extends Controller
     public function stop(TimerEntryRequest $request): JsonResponse
     {
         return $this->onEntry($request, fn (TimeEntry $entry) => $this->timer->stop($entry));
+    }
+
+    /**
+     * Time worked with the timer off (decision 13-05): written as waiting, and in no total until
+     * an Admin accepts it on the Time page's queue. Time already recorded is refused, so an
+     * approval can never count an hour twice.
+     */
+    public function addTime(AddTimeRequest $request): JsonResponse
+    {
+        $employee = $this->employee($request);
+
+        $task = $request->taskId() === null ? null : Task::query()
+            ->visibleTo($request->user())
+            ->notArchived()
+            ->whereKey($request->taskId())
+            ->firstOrFail();
+
+        $overlap = $this->timer->overlapping($employee, $request->startedAt(), $request->endedAt());
+
+        if ($overlap !== null) {
+            return response()->json([
+                'error' => 'time_overlaps',
+                'message' => 'You already have time from '.$overlap->started_at->format('g:i a').' to '
+                    .($overlap->ended_at?->format('g:i a') ?? 'now').'. Choose a time outside it.',
+            ], 422);
+        }
+
+        try {
+            $this->timer->manualEntry($employee, $task, $request->startedAt(), $request->endedAt(), $request->reason(), $request->user(), alwaysApprove: true);
+        } catch (TimerStateException $e) {
+            return response()->json(['error' => 'time_refused', 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json($this->timerState($request, $employee), 201);
     }
 
     private function onEntry(TimerEntryRequest $request, callable $action): JsonResponse

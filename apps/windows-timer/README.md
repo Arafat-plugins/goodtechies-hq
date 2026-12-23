@@ -19,13 +19,16 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
 - **With the extension:** both can run. The extension names websites, the app names programs; the
   busier state of a minute wins (`ActivityService::storeSamples`).
 - **Stops it did not make** (sleep, no network for good) are announced with a Windows notification.
-- **One main timer (1.1.0, decision 13-03):** **Start work** opens general work (the server first asks
-  why the last working day ended early, when it did); ▶ on a task records time on that task, **Stop
-  task** goes back to general work; **Break** asks why (Lunch, Prayer, Tea or rest, Personal, Other +
-  note) and **Back to work** ends it; **End day** stops the timer.
-- **The window (1.1.0, the owner's reference design):** Timer / Tasks / Reports tabs; a ring of today's
-  time against the daily target; tasks as coloured pills by project with today's time on each; Reports
-  is the week's hours per day and per project (`GET /api/timer/week`, the person's own counted hours).
+- **One main timer (decision 13-03):** **Start work** opens general work (the server first asks why the
+  last working day ended early, when it did); ▶ on the Tasks tab records time on that task, which then
+  shows on the Timer tab until **Stop task**; **End day** stops the timer.
+- **Break (1.2.0, decision 13-05):** a drop-down: Lunch, Prayer, Tea or rest, Personal, Meeting, Other. The
+  break has its own clock in the ring. **Meeting counts as work**: the timer goes on, idle is not asked, for up
+  to 60 minutes. **Back to work** ends either.
+- **Add time (1.2.0):** time worked with the timer off (day, from, to, task or general work, why). It waits for
+  an Admin and counts once they accept it; time already recorded is refused.
+- **The window:** Timer / Tasks / Reports tabs, no explanations on screen (what is recorded is in the ••• menu
+  and in INSTALL.md). Reports fits without scrolling (week hours by day, half-ring by project).
 
 | File | What it is |
 | --- | --- |
@@ -33,8 +36,8 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
 | `src/Activity.cs` | Windows readings: program in front, last input, speaker level, microphone in use |
 | `src/Api.cs`, `src/Store.cs` | The timer API; settings in `%APPDATA%\goodERP Timer\` (token encrypted for this Windows user, DPAPI) |
 | `src/TrayApp.cs`, `src/Program.cs` | The tray icon and menu, the minute loop, single instance, crash log (`%APPDATA%\goodERP Timer\error.log`) |
-| `src/Ui.cs`, `assets/*.xaml` | The window (WPF, loaded at run time by `XamlReader`, so `csc.exe` is still all the build needs): Connect; Timer (ring, Start work / Break / End day, task pills), Tasks (search, by project), Reports (week bars, project half-ring); the idle dialog and the question dialog (break reason, early-finish reason). Light/dark with Windows, blue-violet |
-| `tests/SelfTest.cs` | 73 checks of `Logic.cs`, run by every build |
+| `src/Ui.cs`, `assets/*.xaml` | The window (WPF, loaded at run time by `XamlReader`, so `csc.exe` is still all the build needs): Connect; Timer (ring, Start work / Break / End day, the running task, Add time), Tasks (search, by project), Reports (week bars, project half-ring); the idle dialog and the question dialog (break reason, early-finish reason). Light/dark with Windows, blue-violet |
+| `tests/SelfTest.cs` | 87 checks of `Logic.cs`, run by every build |
 | `tests/Probe.cs` | A real-PC, real-server check: Windows readings, then pair → start → one minute with programs → stop |
 | `tests/Seed.cs` | Screenshot helper: pairs this Windows user's settings with a server and starts a timer; `--clear` undoes all of it |
 

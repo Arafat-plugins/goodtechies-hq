@@ -1737,6 +1737,13 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
   through Web Audio, and a task or comment notification rings even right after a message. `chimeRules.test.ts` (7).
 - Limit that stays: a page nobody has clicked or typed in since it loaded may not make a sound (browser rule).
 
+### Windows timer 1.2.0 — 23 Dec 2026 ✅ (decision 13-05)
+
+- Break clock and drop-down, Meeting that counts, Add time with Admin approval, the task list off the Timer tab,
+  Reports without scrolling, Cancel fixed (`IsCancel` closes only a modal window). `MainTimerTest` 20,
+  `TimeApprovalTest` 20, self-test 87; every screen driven in the real app against the local site.
+- Needs the server deployed first (two migrations of 23 Dec) before Add time works on live.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

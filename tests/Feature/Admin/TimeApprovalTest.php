@@ -542,3 +542,16 @@ it('has no score and no productivity figure in the Admin Time sources or payload
         expect(stripos($vocabulary, $word))->toBeFalse('the Admin Time payload contains "'.$word.'"');
     }
 });
+
+it('shows added time with no task in the queue, and accepts it as general work (decision 13-05)', function () {
+    $day = Carbon::today()->subDay();
+    $entry = app(TimerService::class)->manualEntry(
+        $this->tapu, null, $day->copy()->setTime(9, 0), $day->copy()->setTime(10, 30), 'Forgot the timer', $this->tapu->user, alwaysApprove: true,
+    );
+
+    $queue = $this->actingAs($this->admin)->get('/admin/time')->assertOk()->viewData('page')['props']['queue'];
+    expect(collect($queue)->firstWhere('id', $entry->id))->toMatchArray(['task' => null, 'project' => null, 'reason' => 'Forgot the timer']);
+
+    $this->actingAs($this->admin)->post("/admin/time/entries/{$entry->id}/approve")->assertRedirect();
+    expect($entry->fresh()->approved_at)->not->toBeNull();
+});

@@ -7,6 +7,7 @@ use App\Models\ActivitySample;
 use App\Models\Employee;
 use App\Models\Task;
 use App\Models\TimeEntry;
+use App\Models\TimeEntryBreak;
 use App\Services\SettingsService;
 use App\Services\TimerService;
 use App\Services\WorkDayService;
@@ -86,7 +87,13 @@ trait BuildsTimerState
                 // timer keeps (decision 13-03). General work is the row with `task_id` null. The
                 // running entry is not in here, for the reason given above.
                 'by_task' => $this->todayByTask($employee, $today),
+                // Decision 13-05: finished breaks today, the system's idle pauses left out. The
+                // break going on now is `break.started_at`, which the client counts itself.
+                'break_seconds' => $this->breakSecondsOn($employee, $today),
             ],
+
+            // Time added by hand on any day that an Admin has not decided yet (decision 13-05).
+            'waiting_seconds' => (int) TimeEntry::query()->where('employee_id', $employee->getKey())->awaitingDecision()->sum('duration_seconds'),
 
             // The client pings once a minute (Part D §7). Sent rather than hard-coded in Vue so
             // the cadence and the rule that punishes missing it come from the same place.
@@ -143,6 +150,17 @@ trait BuildsTimerState
             'note' => $break->note,
             'started_at' => $break->started_at->toIso8601String(),
         ];
+    }
+
+    private function breakSecondsOn(Employee $employee, Carbon $today): int
+    {
+        return (int) TimeEntryBreak::query()
+            ->where('employee_id', $employee->getKey())
+            ->whereBetween('started_at', [$today->copy()->startOfDay(), $today->copy()->endOfDay()])
+            ->whereNotNull('ended_at')
+            ->where(fn ($query) => $query->whereNull('reason')->orWhere('reason', '!=', BreakReason::Auto->value))
+            ->get(['started_at', 'ended_at'])
+            ->sum(fn (TimeEntryBreak $break): int => (int) $break->started_at->diffInSeconds($break->ended_at));
     }
 
     /**

@@ -1,6 +1,6 @@
 <!--
-    goodERP Timer — a question before an action (decision 13-03): why you are taking a break (the
-    reasons from the server, a note for "Other"), or why your last working day ended early. Filled
+    goodERP Timer — a question before an action (decision 13-03): why you are taking a break (a
+    drop-down of the server's reasons and Meeting, a note for "Other"), or why your last working day ended early. Filled
     and answered by Ui.cs (MainView.AskBreak / AskEarlyReason).
 -->
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -16,7 +16,7 @@
             </Border>
             <TextBlock x:Name="TitleText" Text="Take a break" FontFamily="{StaticResource Display}" FontSize="20" FontWeight="Bold" Margin="0,0,0,8" Foreground="{DynamicResource Text}" />
             <TextBlock x:Name="MessageText" Style="{StaticResource BodyText}" Foreground="{DynamicResource Muted}" Margin="0,0,0,16" />
-            <WrapPanel x:Name="Choices" Margin="0,0,0,4" />
+            <ComboBox x:Name="ReasonBox" Tag="Choose a reason" Visibility="Collapsed" />
             <TextBox x:Name="NoteBox" Style="{StaticResource AreaBox}" Visibility="Collapsed" />
             <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed" />
             <Grid>
