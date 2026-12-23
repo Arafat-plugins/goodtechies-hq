@@ -27,6 +27,8 @@ class SettingsSeeder extends Seeder
         'idle_flag_percent' => 25,
         'idle_prompt_seconds' => 300,
         'activity_retention_days' => 90,
+        // Decision 13-11: off until the Admin has told the remote staff and turns it on.
+        'screenshots_enabled' => false,
         'backup_last_verified_at' => null,
         // Polish 026: the Admin's own names for the project types, keyed by `ProjectType`
         // value (`{"seo": "Search"}`). Empty means every type keeps its built-in name. Edited

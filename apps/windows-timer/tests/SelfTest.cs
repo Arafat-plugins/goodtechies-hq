@@ -138,6 +138,28 @@ internal static class SelfTest
             Check(Times.ClockTime(bad) == null, "not a time: " + bad);
         }
 
+        // ---- screenshots: one at a random moment of every 20 minutes
+        double draw = 0.5;
+        var shot = new ShotClock(delegate { return draw; });
+        var ten = new DateTime(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc);
+        Check(!shot.Due(ten, 20, true), "not at the start");
+        Check(!shot.Due(ten.AddSeconds(599), 20, true), "not before its moment");
+        Check(shot.Due(ten.AddMinutes(10), 20, true), "at its moment");
+        shot.Taken();
+        Check(!shot.Due(ten.AddMinutes(19), 20, true), "one is enough");
+        Check(!shot.Due(ten.AddMinutes(20), 20, true) && shot.Due(ten.AddMinutes(30), 20, true), "another in the next 20 minutes");
+        Check(!shot.Due(ten.AddMinutes(31), 20, false), "none on a break");
+        Check(!shot.Due(ten.AddMinutes(31).AddSeconds(1), 20, true), "and none the second the person is back");
+        Check(shot.Due(ten.AddMinutes(36), 20, true), "a new moment in what is left");
+        shot.Missed(ten.AddMinutes(39).AddSeconds(45), 20);
+        Check(!shot.Due(ten.AddMinutes(39).AddSeconds(59), 20, true), "too late for this stretch");
+        Check(!shot.Due(ten.AddMinutes(40), 20, true) && shot.Due(ten.AddMinutes(50), 20, true), "and on with the next");
+
+        Equal("240x135", string.Join("x", Blur.Size(1920, 1080, 96)), "a screen is shrunk to an eighth");
+        Equal("160x90", string.Join("x", Blur.Size(1920, 1080, 144)), "more when Windows shows text larger");
+        Equal(1.0, Blur.Fit(480, 135), "two screens fit");
+        Check(Blur.Fit(1448, 270) * 1448 <= Blur.MaxWidth, "three 4K screens are made to fit");
+
         // ---- the modern window's rules
         Equal("WR", Look.Initials("Website redesign"), "initials of two words");
         Equal("WE", Look.Initials("Website"), "initials of one word");

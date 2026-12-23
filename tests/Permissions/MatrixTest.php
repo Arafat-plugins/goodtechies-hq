@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ActivityScreenshot;
 use App\Models\AttendanceCorrection;
 use App\Models\Client;
 use App\Models\Conversation;
@@ -144,6 +145,9 @@ function matrixParameters(): array
 
         // A timer extension paired by Tapu (Phase 11), made here like the entry above.
         '{device}' => matrixDeviceId(),
+
+        // One of Tapu's screenshots (decision 13-11), with real bytes. The DELETE row has its own.
+        '{screenshot}' => matrixScreenshotId('show'),
 
         // Attendance (Phase 4). Tapu's EMPLOYEE record — not his user — so the
         // `attendance/{employee?}` row states Part C's rule in one line: he reads his own
@@ -306,6 +310,29 @@ function matrixDeviceId(): string
     }
 
     return $id;
+}
+
+/** A screenshot of Tapu's per row that needs one, made once and remembered (decision 13-11). */
+function matrixScreenshotId(string $key): string
+{
+    static $ids = [];
+
+    if (! isset($ids[$key]) || ! ActivityScreenshot::whereKey($ids[$key])->exists()) {
+        $entry = TimeEntry::query()->findOrFail(matrixTimeEntryId());
+        $path = "screenshots/{$entry->employee_id}/matrix-{$key}.jpg";
+        Storage::disk('local')->put($path, 'jpeg');
+
+        $ids[$key] = (string) ActivityScreenshot::query()->create([
+            'employee_id' => $entry->employee_id,
+            'time_entry_id' => $entry->id,
+            'slot_at' => now()->startOfHour()->subHours(count($ids)),
+            'taken_at' => now(),
+            'path' => $path,
+            'size_bytes' => 4,
+        ])->id;
+    }
+
+    return $ids[$key];
 }
 
 /** The retainer template the Recurring rows point at. */
@@ -634,6 +661,7 @@ function matrixResolve(string $token): string
             ->where('url', $value)
             ->firstOrFail()->id,
         'file' => matrixFileId($value),
+        'screenshot' => matrixScreenshotId($value),
         // By name, because the four seeded labels are global and named, and a row that
         // consumes one must not be pointed at whichever id happens to sort first.
         'tag' => (string) Tag::query()->whereNull('project_id')->where('name', $value)->firstOrFail()->id,
@@ -1243,6 +1271,13 @@ function permissionMatrix(): array
         ['POST', 'api/timer/resume', $apiAction],
         ['POST', 'api/timer/stop', $apiAction],
         ['POST', 'api/timer/entries', $apiAction],
+        // Screenshots (decision 13-11). The notice is about one paired computer, and the matrix's
+        // session is none: 404, as `disconnect` answers.
+        ['POST', 'api/timer/screenshots/notice', ['REMOTE_EMPLOYEE' => 404] + $api],
+        ['POST', 'api/timer/screenshots', $apiAction],
+        // The picture: the person and the Admin. A Manager may review hours, and not this.
+        ['GET', 'time/screenshots/{screenshot}', ['guest' => '302 /login', 'ADMIN' => 200, 'MANAGER' => 404, 'EMPLOYEE' => 404, 'REMOTE_EMPLOYEE' => 200, 'ACCOUNTANT' => 404]],
+        ['DELETE', 'employee/time/screenshots/{screenshot}', $timerAction, ['{screenshot}' => 'screenshot:delete']],
         ['POST', 'api/timer/heartbeat', $apiAction],
         ['POST', 'api/timer/idle-decision', $apiAction],
         // Pairing from Profile: remote timer users only. The device is Tapu's, so it is absent

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ExtensionPairingController;
 use App\Http\Controllers\Api\HeartbeatController;
 use App\Http\Controllers\Api\IdleDecisionController;
+use App\Http\Controllers\Api\ScreenshotController;
 use App\Http\Controllers\Api\TimerController;
 use Illuminate\Support\Facades\Route;
 
@@ -51,6 +52,13 @@ Route::middleware(['auth:sanctum', 'remote-timer'])->group(function (): void {
     Route::post('/timer/heartbeat', HeartbeatController::class)
         ->middleware('abilities:timer:heartbeat')
         ->name('api.timer.heartbeat');
+    // The Windows app's screenshots (decision 13-11): the person is told first, then about three an hour.
+    Route::post('/timer/screenshots/notice', [ScreenshotController::class, 'notice'])
+        ->middleware('abilities:timer:track')
+        ->name('api.timer.screenshots.notice');
+    Route::post('/timer/screenshots', [ScreenshotController::class, 'store'])
+        ->middleware(['abilities:timer:track', 'throttle:20,1'])
+        ->name('api.timer.screenshots.store');
     Route::post('/timer/idle-decision', IdleDecisionController::class)
         ->middleware('abilities:timer:track')
         ->name('api.timer.idle-decision');

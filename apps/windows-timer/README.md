@@ -10,7 +10,9 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
 - **Each minute, while the timer runs:** the program in front (name only, e.g. "Microsoft Word"),
   whether the keyboard/mouse was used, whether sound was playing, whether any program had the
   microphone → one sample with `programs` (docs/extension-api.md §5), queued on disk, sent in batches.
-- **Never:** window titles, file names, paths, keystrokes, screenshots. The name is cleaned to the
+- **Screenshots** only when an Admin turned them on and the person confirmed the notice (decision 13-11): `ShotClock` picks
+  the moment, `Screenshot.cs` takes and blurs, `docs/extension-api.md` §10 has the rules.
+- **Never:** window titles, file names, paths, keystrokes. The name is cleaned to the
   server's own pattern before it leaves the PC (`ProgramNames.Sanitize`), and the server refuses
   anything else.
 - **Idle begins after `idle_prompt_seconds` (5 minutes) of nothing at all**, and is counted from there; the minutes
@@ -44,7 +46,7 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
 | `src/Api.cs`, `src/Store.cs` | The timer API; settings in `%APPDATA%\goodERP Timer\` (token encrypted for this Windows user, DPAPI) |
 | `src/TrayApp.cs`, `src/Program.cs` | The tray icon and menu, the minute loop, single instance, crash log (`%APPDATA%\goodERP Timer\error.log`) |
 | `src/Ui.cs`, `assets/*.xaml` | The window (WPF, loaded at run time by `XamlReader`, so `csc.exe` is still all the build needs): Connect; Timer (ring, Start work / Break / End day, the running task, Add time), Tasks (drop-downs, today per task), Reports (week bars, project half-ring); the question dialog (break reason, early-finish reason) and Add time. Light/dark with Windows, blue-violet |
-| `tests/SelfTest.cs` | 95 checks of `Logic.cs`, run by every build |
+| `tests/SelfTest.cs` | 109 checks of `Logic.cs`, run by every build |
 | `tests/Probe.cs` | A real-PC, real-server check: Windows readings, then pair → start → one minute with programs → stop |
 | `tests/Seed.cs` | Screenshot helper: pairs this Windows user's settings with a server and starts a timer; `--clear` undoes all of it |
 

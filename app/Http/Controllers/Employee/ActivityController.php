@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\BuildsActivityDay;
 use App\Http\Controllers\Concerns\BuildsTimerState;
 use App\Http\Controllers\Controller;
 use App\Models\TimeEntry;
+use App\Services\ScreenshotService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -33,6 +34,7 @@ class ActivityController extends Controller
 
         return Inertia::render('Employee/Time/Activity', [
             'activity' => $this->activityDay($employee, $this->activityDate($request)),
+            'screenshots' => app(ScreenshotService::class)->forDay($request->user(), $employee, $this->activityDate($request)),
             'timer' => $this->timerState($request, $employee),
         ]);
     }

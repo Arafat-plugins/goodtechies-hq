@@ -5,12 +5,14 @@ namespace App\Services;
 use App\Events\TaskChanged;
 use App\Exceptions\TimerStateException;
 use App\Models\Employee;
+use App\Models\IdleDecision;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TimeEntryBreak;
 use App\Models\User;
 use App\Support\AuditEvent;
 use App\Support\BreakReason;
+use App\Support\IdleDecisionKind;
 use App\Support\TimeEntryType;
 use App\Support\TimerFlag;
 use Illuminate\Database\Eloquent\Builder;
@@ -1064,6 +1066,69 @@ class TimerService
         $this->refreshTaskTotal((int) $entry->task_id);
 
         return $entry;
+    }
+
+    /**
+     * Take the work between two moments off a person's own timer sessions, and say how many
+     * seconds that was (decision 13-11: a deleted screenshot takes its 20 minutes with it).
+     *
+     * Only time that counted is taken: breaks and idle time already discarded are left out. It
+     * becomes a pause, as discarded idle time does, so the session keeps its start and end.
+     */
+    public function removeStretch(Employee $employee, Carbon $from, Carbon $to): int
+    {
+        return DB::transaction(function () use ($employee, $from, $to): int {
+            $total = 0;
+
+            $entries = TimeEntry::query()
+                ->where('employee_id', $employee->getKey())
+                ->where('entry_type', TimeEntryType::Auto)
+                ->where('counts_toward_hours', true)
+                ->where('started_at', '<', $to)
+                ->where(fn (Builder $query) => $query->whereNull('ended_at')->orWhere('ended_at', '>', $from))
+                ->with(['breaks', 'idleDecisions'])
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($entries as $entry) {
+                $start = max($entry->started_at->getTimestamp(), $from->getTimestamp());
+                $end = min(($entry->ended_at ?? $entry->paused_at ?? Carbon::now())->getTimestamp(), $to->getTimestamp());
+
+                $away = $entry->breaks
+                    ->map(fn (TimeEntryBreak $break): array => [$break->started_at->getTimestamp(), $break->ended_at?->getTimestamp() ?? $end])
+                    ->concat($entry->idleDecisions
+                        ->filter(fn (IdleDecision $idle): bool => $idle->decision === IdleDecisionKind::Discard && $idle->idle_to !== null)
+                        ->map(fn (IdleDecision $idle): array => [$idle->idle_from->getTimestamp(), $idle->idle_to->getTimestamp()]))
+                    ->sortBy(0);
+
+                $seconds = 0;
+                $at = $start;
+
+                foreach ($away as [$awayFrom, $awayTo]) {
+                    $seconds += max(0, min($awayFrom, $end) - $at);
+                    $at = max($at, $awayTo);
+                }
+
+                $seconds = min($seconds + max(0, $end - $at), $entry->elapsedSeconds());
+
+                if ($seconds <= 0) {
+                    continue;
+                }
+
+                $entry->forceFill([
+                    'paused_seconds' => (int) $entry->paused_seconds + $seconds,
+                    'discarded_seconds' => (int) $entry->discarded_seconds + $seconds,
+                    ...($entry->isStopped() ? ['duration_seconds' => (int) $entry->duration_seconds - $seconds] : []),
+                ])->save();
+
+                $this->refreshTaskTotal((int) $entry->task_id);
+                $this->announce($entry, everyViewer: true);
+
+                $total += $seconds;
+            }
+
+            return $total;
+        });
     }
 
     /* ============================================ Admin → Workforce → Time: the read model */

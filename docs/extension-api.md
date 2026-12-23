@@ -36,6 +36,8 @@ this file disagree, this file wins until a decision changes it. Dates are ISO 86
 | `POST /api/timer/resume` | `timer:track` | `{time_entry_id}` | `200 State` |
 | `POST /api/timer/stop` | `timer:track` | `{time_entry_id}` | `200 State` |
 | `POST /api/timer/entries` | `timer:track` | `{started_at, ended_at, reason, task_id?}` | `201 State`. Time worked with the timer off (decision 13-05), at most 31 days back; no task is general work. Always waits for an Admin; in no total until then. `422 time_overlaps` when it covers time already recorded |
+| `POST /api/timer/screenshots/notice` | `timer:track` | — | `200 State`. The person confirmed, on this computer, that screenshots are taken (§10) |
+| `POST /api/timer/screenshots` | `timer:track`, throttle `20,1` | multipart `time_entry_id`, `image` (JPEG) | `201 {kept:true}`, or `200 {kept:false}` when these 20 minutes already have one (§10) |
 | `POST /api/timer/heartbeat` | `timer:heartbeat` | `{time_entry_id, client_uuid, samples:[Sample]}` (1–120 samples) | `200 State + {accepted, repeated, rejected:[{minute, reason}]}` |
 | `POST /api/timer/idle-decision` | `timer:track` | `{time_entry_id, idle_from, idle_to, decision}` | `200 State + {decision:{idle_from, decision, discarded_seconds, repeated}}` |
 
@@ -108,6 +110,7 @@ The web timer's `TimerState` (`BuildsTimerState`, `TimeEntryResource`) **plus** 
     "last_sample_minute": "…" | null,
     "last_sample_source": "extension" | "web" | null
   },
+  "screenshots": { "enabled": false, "slot_minutes": 20, "notice_seen": false },   // §10
   "device": { "id": 3, "name": "Chrome on DESKTOP-FSIN407", "paired_at": "…" }
 }
 ```
@@ -235,3 +238,20 @@ columns stay. `hq:reconcile-activity` from the Phase 11 plan is **not** built: r
 
 Content scripts post **only** `{type: "gt-media", videoPlaying: boolean, streamLive: boolean}`; the worker
 validates the shape (`typeof === 'boolean'`, no other keys) and drops anything else.
+
+## 10. Screenshots (Windows app only, decision 13-11)
+
+Off until an Admin turns on `settings.screenshots_enabled`. The app takes one picture of all screens at a random moment
+of every 20 minutes, only while the entry is running, the screen unlocked and no idle question open. It shrinks each
+screen to an eighth (more on a scaled display) before anything else: the readable picture is never on disk or sent.
+
+- **The server keeps the rules too:** `409 screenshots_off` · `409 notice_not_seen` · `409 entry_not_running` (break or
+  End day) · `404 entry_not_found` · `422` for anything over 1000 × 600, over 200 KB or not a JPEG. `taken_at` is the
+  server's clock; one row per person per 20 minutes.
+- **Who sees it:** the person and an Admin (`ActivityScreenshotPolicy`); 404 to everybody else, a Manager included.
+  `GET /time/screenshots/{id}`, `no-store`, from the private disk.
+- **Deleting:** the person only, `DELETE /employee/time/screenshots/{id}`. The picture goes at once with the counted time of
+  its 20 minutes (`TimerService::removeStretch`; what is still to come is taken by `hq:timer-watchdog` when they are over).
+  The row stays, so an Admin sees it, and it is in the audit log.
+- **After 30 days** pictures and rows go (`hq:prune-activity`), and are out of reach from the 30th day itself.
+

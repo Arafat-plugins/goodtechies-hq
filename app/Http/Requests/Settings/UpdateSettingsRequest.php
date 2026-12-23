@@ -57,6 +57,7 @@ use Illuminate\Validation\Rule;
  *     range. 0 flags everything and 100 flags nothing, and both are legible choices.
  *   - **`idle_prompt_seconds` 30–1800.** How long the extension waits before asking whether to keep idle time.
  *   - **`activity_retention_days` 7–730.** How long per-minute activity and site rows are kept.
+ *   - **`screenshots_enabled`** — boolean (decision 13-11, default: off).
  *
  * `backup_last_verified_at` is **not** here. `SettingsService::READ_ONLY` already refuses it and
  * `hq:verify-backup` is its only writer; leaving it out of this table is what makes the screen
@@ -192,6 +193,14 @@ class UpdateSettingsRequest extends FormRequest
             'max' => 730,
             'unit' => 'days',
             'help' => 'Minute-by-minute activity and website time older than this is deleted every night. Totals per entry stay.',
+        ],
+        'screenshots_enabled' => [
+            'section' => 'Timer',
+            'label' => 'Screenshots in the Windows timer',
+            'type' => 'boolean',
+            'help' => 'Tell your remote staff before you turn this on. Pictures are blurred, seen only by Admins and the person, and deleted after 30 days.',
+            'on' => 'On — about 3 an hour while the timer runs',
+            'off' => 'Off — no screenshots are taken',
         ],
     ];
 

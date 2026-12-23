@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
 import type { AcceptableValue } from 'reka-ui';
-import type { ActivityDayPayload } from '@/Components/Activity/activity';
+import type { ActivityDayPayload, ActivityScreenshots } from '@/Components/Activity/activity';
 import ActivityDay from '@/Components/Activity/ActivityDay.vue';
 import PageShell from '@/Components/PageShell.vue';
 import { Label } from '@/Components/ui/label';
@@ -16,6 +16,8 @@ defineOptions({ layout: AdminLayout });
  */
 const props = defineProps<{
     activity: ActivityDayPayload;
+    /** Decision 13-11: null when this viewer may not see them. */
+    screenshots: ActivityScreenshots | null;
     employees: { id: number; name: string }[];
 }>();
 
@@ -48,6 +50,6 @@ function switchEmployee(value: AcceptableValue): void {
             </Select>
         </template>
 
-        <ActivityDay :activity="activity" />
+        <ActivityDay :activity="activity" :screenshots="screenshots" />
     </PageShell>
 </template>

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\TimeEntry;
 use App\Services\EmployeeAdministrationService;
+use App\Services\ScreenshotService;
 use App\Support\TrackingMode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -52,6 +53,7 @@ class ActivityController extends Controller
 
         return Inertia::render('Admin/Time/Activity', [
             'activity' => $this->activityDay($subject, $this->activityDate($request)),
+            'screenshots' => app(ScreenshotService::class)->forDay($user, $subject, $this->activityDate($request)),
             'employees' => $choices
                 ->map(fn (Employee $row): array => [
                     'id' => (int) $row->getKey(),

@@ -163,6 +163,94 @@ namespace GoodErpTimer
         }
     }
 
+    /// <summary>
+    /// When to take a screenshot (decision 13-11): one at a random moment of every 20 minutes. A moment
+    /// that passes while the person is not working is not caught up on their return: a new one is drawn
+    /// from what is left.
+    /// </summary>
+    public sealed class ShotClock
+    {
+        private readonly Func<double> random;
+        private DateTime slotUtc = DateTime.MinValue;
+        private DateTime dueUtc;
+        private bool done;
+
+        public ShotClock(Func<double> random)
+        {
+            this.random = random;
+        }
+
+        public bool Due(DateTime nowUtc, int slotMinutes, bool working)
+        {
+            long ticks = TimeSpan.FromMinutes(Math.Max(5, slotMinutes)).Ticks;
+            var slot = new DateTime(nowUtc.Ticks - nowUtc.Ticks % ticks, DateTimeKind.Utc);
+            if (slot != slotUtc)
+            {
+                slotUtc = slot;
+                done = false;
+                Draw(nowUtc, slot.AddTicks(ticks));
+            }
+            if (done || nowUtc < dueUtc)
+            {
+                return false;
+            }
+            if (!working)
+            {
+                Missed(nowUtc, slotMinutes);
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>This stretch has its picture, or will not get one.</summary>
+        public void Taken()
+        {
+            done = true;
+        }
+
+        /// <summary>It could not be taken now: another moment in the same stretch, at least half a minute away.</summary>
+        public void Missed(DateTime nowUtc, int slotMinutes)
+        {
+            DateTime end = slotUtc.AddMinutes(Math.Max(5, slotMinutes));
+            DateTime from = nowUtc.AddSeconds(30);
+            if (from >= end)
+            {
+                done = true;
+                return;
+            }
+            Draw(from, end);
+        }
+
+        private void Draw(DateTime from, DateTime end)
+        {
+            dueUtc = from.AddSeconds(random() * (end - from).TotalSeconds);
+        }
+    }
+
+    /// <summary>
+    /// The blur: a screen is shrunk to an eighth (more when Windows shows everything larger), so a program
+    /// can be recognised and ordinary text cannot be read. The server refuses anything over 1000 × 600.
+    /// </summary>
+    public static class Blur
+    {
+        public const double Factor = 8;
+        public const int MaxWidth = 1000;
+        public const int MaxHeight = 600;
+
+        /// <summary>The size one screen gets in the picture: { width, height }.</summary>
+        public static int[] Size(int width, int height, double dpi)
+        {
+            double by = Factor * Math.Max(1, dpi / 96.0);
+            return new[] { Math.Max(40, (int)Math.Round(width / by)), Math.Max(40, (int)Math.Round(height / by)) };
+        }
+
+        /// <summary>How much smaller several screens side by side must still get to fit: 1 or less.</summary>
+        public static double Fit(int width, int height)
+        {
+            return Math.Min(1.0, Math.Min((double)MaxWidth / width, (double)MaxHeight / height));
+        }
+    }
+
     /// <summary>The idle clock (docs/extension-api.md §6): idle since the later of the last input and the last exemption.</summary>
     public static class IdleClock
     {

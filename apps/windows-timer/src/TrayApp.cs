@@ -5,7 +5,8 @@
 // whether the microphone is in use; each minute becomes one sample (the extension's format plus
 // `programs`), queued on disk and sent with `client: desktop`. The server keeps a session running
 // through an outage it can prove (TimerService::resumeAfterSilence), and the app says why when it
-// stops one. No window titles, no file names, no screenshots, no keystrokes — ever.
+// stops one. No window titles, no file names, no keystrokes — ever. Screenshots only when an Admin
+// turned them on and the person has confirmed the notice: blurred, about three an hour (13-11).
 
 using System;
 using System.Collections.Generic;
@@ -66,6 +67,12 @@ namespace GoodErpTimer
         // The server's own pause the window has already come up for, so it does so once.
         private string idlePauseShown;
         private bool answering;
+
+        // Screenshots (decision 13-11).
+        private static readonly Random Chance = new Random();
+        private readonly ShotClock shots = new ShotClock(Chance.NextDouble);
+        private bool shooting;
+        private bool noticeAsked;
 
         private ToolStripMenuItem statusItem;
         private ToolStripMenuItem startItem;
@@ -185,6 +192,7 @@ namespace GoodErpTimer
                 Meeting = DateTime.UtcNow < manualMeetingUntilUtc,
                 MeetingSeconds = (DateTime.UtcNow - manualMeetingSinceUtc).TotalSeconds,
                 BreakSeconds = BreakSeconds(),
+                Screenshots = Shots() != null,
                 TodayBreaks = Json.Num(today, "break_seconds", 0),
                 WaitingSeconds = Json.Num(state, "waiting_seconds", 0),
                 Autostart = Store.StartsWithWindows,
@@ -496,6 +504,8 @@ namespace GoodErpTimer
                 }
             }
 
+            FollowScreenshots(now);
+
             if (now.Second % 5 == 0 || EntryState() != null)
             {
                 tray.Text = StatusLine(63);
@@ -746,6 +756,7 @@ namespace GoodErpTimer
                 store.Save();
             }
             lastExemptUtc = DateTime.UtcNow;
+            noticeAsked = noticeAsked && EntryState() != null; // a new working day asks again
             AdoptState(started.Data);
             return null;
         }
@@ -906,6 +917,106 @@ namespace GoodErpTimer
             online = !res.Offline;
             AdoptState(res.Ok ? res.Data : Json.Obj(res.Data, "state"));
             Render();
+        }
+
+        // ================================================================== screenshots
+
+        private Dictionary<string, object> Shots()
+        {
+            var settings = Json.Obj(state, "screenshots");
+            return settings != null && Json.Bool(settings, "enabled") ? settings : null;
+        }
+
+        /// <summary>The timer runs and somebody is working: not on a break, not locked, not asked about idle time.</summary>
+        private bool MayShoot()
+        {
+            return Shots() != null && Json.Bool(Shots(), "notice_seen") && EntryState() == "running" && !locked && idleSinceUtc == null;
+        }
+
+        private void FollowScreenshots(DateTime now)
+        {
+            if (Shots() == null)
+            {
+                return;
+            }
+            if (!Json.Bool(Shots(), "notice_seen"))
+            {
+                if (!noticeAsked && EntryState() == "running" && !locked && idleSinceUtc == null && !view.Asking)
+                {
+                    noticeAsked = true; // once per working day, or per start of the app
+                    var t = TellAboutScreenshots();
+                }
+                return;
+            }
+            int minutes = (int)Json.Num(Shots(), "slot_minutes", 20);
+            if (!shooting && shots.Due(now, minutes, MayShoot()))
+            {
+                var t = TakeScreenshot(minutes);
+            }
+        }
+
+        /// <summary>The person is told before the first one. Until they confirm, the server keeps none from here.</summary>
+        private async Task TellAboutScreenshots()
+        {
+            OpenWindow(false);
+            if (!view.ConfirmScreenshots())
+            {
+                return;
+            }
+            ApiResult res = await api.Send(store.Server, store.Token, "POST", "/api/timer/screenshots/notice", null);
+            online = !res.Offline;
+            if (res.Ok)
+            {
+                AdoptState(res.Data);
+            }
+            else
+            {
+                noticeAsked = !res.Offline;
+            }
+        }
+
+        private async Task TakeScreenshot(int minutes)
+        {
+            shooting = true;
+            try
+            {
+                // The timer may have been paused or ended on the website within the last minute: ask first.
+                await Sync();
+                if (!online || !MayShoot())
+                {
+                    shots.Missed(DateTime.UtcNow, minutes);
+                    return;
+                }
+                long entryId = (long)Json.Num(Running(), "id", 0);
+                byte[] picture = await Task.Run(() => Screenshot.Take());
+                if (picture == null)
+                {
+                    shots.Missed(DateTime.UtcNow, minutes);
+                    return;
+                }
+                view.Notice("Screenshot taken");
+                ApiResult res = await api.SendScreenshot(store.Server, store.Token, entryId, picture);
+                online = !res.Offline;
+                if (res.Status == 401)
+                {
+                    Unpaired();
+                    return;
+                }
+                if (res.Offline || res.Status >= 500 || res.Status == 429)
+                {
+                    shots.Missed(DateTime.UtcNow, minutes);
+                    return;
+                }
+                shots.Taken();
+                if (res.Status == 409)
+                {
+                    AdoptState(Json.Obj(res.Data, "state"));
+                }
+            }
+            finally
+            {
+                shooting = false;
+            }
         }
 
         // ================================================================== pairing

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import type { ActivityDayPayload } from '@/Components/Activity/activity';
+import type { ActivityDayPayload, ActivityScreenshots } from '@/Components/Activity/activity';
 import ActivityDay from '@/Components/Activity/ActivityDay.vue';
 import PageShell from '@/Components/PageShell.vue';
 import type { TimerState } from '@/Components/Timer/timer';
@@ -12,6 +12,8 @@ import EmployeeLayout from '@/Layouts/EmployeeLayout.vue';
  */
 defineProps<{
     activity: ActivityDayPayload;
+    /** Decision 13-11: null when this viewer may not see them. */
+    screenshots: ActivityScreenshots | null;
     timer: TimerState;
 }>();
 </script>
@@ -21,7 +23,7 @@ defineProps<{
 
     <EmployeeLayout>
         <PageShell title="My activity" :breadcrumb="[{ label: 'Time', href: '/employee/time' }, { label: 'My activity' }]">
-            <ActivityDay :activity="activity" />
+            <ActivityDay :activity="activity" :screenshots="screenshots" />
         </PageShell>
     </EmployeeLayout>
 </template>

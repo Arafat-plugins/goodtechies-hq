@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\AttendanceService;
+use App\Services\ScreenshotService;
 use App\Services\TimerService;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -42,6 +43,9 @@ class TimerWatchdog extends Command
     {
         $stopped = $timer->stopAbandoned();
         $paused = $timer->pauseOverlongSessions();
+
+        // Decision 13-11: the rest of the 20 minutes of a screenshot deleted before they were over.
+        app(ScreenshotService::class)->settle();
 
         // Client doc 2026-10-05: clock out whoever closed their last goodERP tab.
         $clockedOut = app(AttendanceService::class)->clockOutLeft();

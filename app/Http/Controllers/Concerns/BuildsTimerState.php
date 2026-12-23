@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TimeEntryBreak;
+use App\Services\ScreenshotService;
 use App\Services\SettingsService;
 use App\Services\TimerService;
 use App\Services\WorkDayService;
@@ -119,6 +120,10 @@ trait BuildsTimerState
                 // so the extension leaves the idle prompt to it.
                 'desktop_alive' => $timer->desktopAlive($employee),
             ],
+
+            // Decision 13-11: whether the Windows app takes screenshots, and whether the person
+            // has confirmed the notice on this computer.
+            'screenshots' => app(ScreenshotService::class)->stateFor($request->user()),
         ];
     }
 

@@ -23,6 +23,7 @@ class Device extends Model
             'paired_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'screenshots_notice_at' => 'datetime',
         ];
     }
 

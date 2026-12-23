@@ -199,6 +199,7 @@ function disconnect(): void {
             <div class="flex min-w-0 flex-col gap-2">
                 <p class="text-sm font-medium">What it records</p>
                 <p class="text-sm text-muted-foreground">While your timer is running, this extension records which website domain you are on (for example docs.google.com) and how long, whether you are active, and whether a video or a call is playing. It never records page addresses, page titles, page content, what you type, or screenshots. When the timer is paused or stopped, nothing is recorded.</p>
+                <p class="text-sm text-muted-foreground">The Windows timer takes blurred screenshots only if your administrator turns them on, and asks you to confirm first.</p>
             </div>
 
             <div class="flex min-w-0 flex-col gap-2">

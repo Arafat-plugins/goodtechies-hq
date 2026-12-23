@@ -2,10 +2,11 @@
 import { usePage } from '@inertiajs/vue3';
 import { Coffee, Flag } from '@lucide/vue';
 import { computed } from 'vue';
-import type { ActivityBreak, ActivityDayPayload, ActivitySession } from '@/Components/Activity/activity';
+import type { ActivityBreak, ActivityDayPayload, ActivityScreenshots, ActivitySession } from '@/Components/Activity/activity';
 import ActivityDayTimeline from '@/Components/Activity/ActivityDayTimeline.vue';
 import ActivityMonthCalendar from '@/Components/Activity/ActivityMonthCalendar.vue';
 import ProgramTable from '@/Components/Activity/ProgramTable.vue';
+import ScreenshotCard from '@/Components/Activity/ScreenshotCard.vue';
 import SiteTable from '@/Components/Activity/SiteTable.vue';
 import DateStepper from '@/Components/DateStepper.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
@@ -23,6 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
  */
 const props = defineProps<{
     activity: ActivityDayPayload;
+    screenshots?: ActivityScreenshots | null;
 }>();
 
 const page = usePage();
@@ -162,6 +164,13 @@ const STATE_STATUS: Record<ActivitySession['state'], StatusKey> = {
                         </Table>
                     </CardContent>
                 </Card>
+
+                <!-- Decision 13-11: the person's own, and the Admin's. Off and none kept: no section. -->
+                <ScreenshotCard
+                    v-if="screenshots && (screenshots.enabled || screenshots.items.length > 0)"
+                    :screenshots="screenshots"
+                    :name="activity.employee.name"
+                />
 
                 <!-- December 2026 issue list, phase 4: shown only when the Windows timer app sent programs. -->
                 <ProgramTable

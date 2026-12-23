@@ -1765,6 +1765,13 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
   How long a real Android phone takes to open its microphone is still to be tried on a phone.
 - Windows timer 1.4.0: idle from five minutes; video and working programs are not idle. Self-test 95.
 
+### Screenshots in the Windows timer — 23 Dec 2026 ✅ (decision 13-11)
+
+- Off until an Admin turns on Settings → Timer → "Screenshots in the Windows timer". Seven rules, a test for each
+  (`ScreenshotTest`, 13), rows in the permission matrix. Timer 1.5.0, self-test 109.
+- Tried for real on this PC with two screens: notice, Cancel, OK, picture, corner notice, both activity pages, delete.
+- Remote staff need the new `goodERP-Timer.exe`; older ones take no screenshots.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

@@ -169,6 +169,7 @@ namespace GoodErpTimer
         public bool Meeting;           // the time goes on counting
         public double MeetingSeconds;
         public double BreakSeconds;    // the break going on now
+        public bool Screenshots;       // an Admin turned them on (decision 13-11)
         public double TodayBreaks;     // today's finished ones
         public double WaitingSeconds;  // added time an Admin has not decided
         public bool Autostart;
@@ -218,6 +219,7 @@ namespace GoodErpTimer
         private bool starting;
         private bool paired;
         private bool autostart;
+        private bool screenshots;
         private string entryState;
         private string page = "timer";
         private int weekOffset;
@@ -420,9 +422,68 @@ namespace GoodErpTimer
         /// <summary>Over every other window, or not. Asked of Windows itself: WPF's Topmost does nothing for a window shown without activating it.</summary>
         private void OnTop(bool on)
         {
+            OnTop(window, on);
+        }
+
+        private static void OnTop(Window window, bool on)
+        {
             window.Topmost = on;
             const uint sameSizeSamePlaceNoFocus = 0x0001 | 0x0002 | 0x0010;
             SetWindowPos(new WindowInteropHelper(window).Handle, new IntPtr(on ? -1 : -2), 0, 0, 0, 0, sameSizeSamePlaceNoFocus);
+        }
+
+        private const string ScreenshotRules = "Screenshots: about 3 an hour at random times, only while your timer runs. None on a break, after End day or while the computer is locked.\n\n"
+            + "Each picture is blurred before it leaves this computer, so ordinary text cannot be read. Only you and your administrator can see it, and it is deleted after 30 days.\n\n"
+            + "You see a small notice each time. To delete one, open goodERP, Time, My activity: its 20 minutes of work time are removed with it.";
+
+        /// <summary>A question is on the screen already.</summary>
+        public bool Asking
+        {
+            get { return asking != null; }
+        }
+
+        /// <summary>Told before the first screenshot. Enter pressed by accident is not a yes.</summary>
+        public bool ConfirmScreenshots()
+        {
+            return MessageBox.Show(window, "goodERP now takes screenshots while you work.\n\n" + ScreenshotRules + "\n\nPress OK to confirm you have read this. No screenshot is taken before that.",
+                "goodERP Timer", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+        }
+
+        /// <summary>A few words in the corner for three seconds. Its own window: Windows hides tray messages in full screen and in Focus assist.</summary>
+        public void Notice(string text)
+        {
+            var words = new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(16, 10, 16, 10) };
+            words.SetResourceReference(TextBlock.ForegroundProperty, "Text");
+            var card = new Border { Child = words, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1) };
+            card.SetResourceReference(Border.BackgroundProperty, "Card");
+            card.SetResourceReference(Border.BorderBrushProperty, "Line");
+            var notice = new Window
+            {
+                Title = text,
+                Content = card,
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Background = Brushes.Transparent,
+                ResizeMode = ResizeMode.NoResize,
+                SizeToContent = SizeToContent.WidthAndHeight,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                Focusable = false,
+                IsHitTestVisible = false,
+                Left = -10000,
+            };
+            notice.Show();
+            Rect area = SystemParameters.WorkArea;
+            notice.Left = area.Right - notice.ActualWidth - 16;
+            notice.Top = area.Bottom - notice.ActualHeight - 16;
+            OnTop(notice, true);
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            timer.Tick += delegate
+            {
+                timer.Stop();
+                notice.Close();
+            };
+            timer.Start();
         }
 
         /// <summary>Answered: back where the window was, and back to the tray if it came from there.</summary>
@@ -478,7 +539,8 @@ namespace GoodErpTimer
             }
             menu.Items.Add(MenuItem("What is recorded", delegate
             {
-                MessageBox.Show(window, "While you work, goodERP records the program in front, whether you are active, whether sound, a video or the microphone is on, and how busy the open programs keep the computer. Never window titles, files, typing or screenshots.",
+                MessageBox.Show(window, "While you work, goodERP records the program in front, whether you are active, whether sound, a video or the microphone is on, and how busy the open programs keep the computer. Never window titles, files or typing."
+                    + (screenshots ? "\n\n" + ScreenshotRules : " No screenshots."),
                     "goodERP Timer", MessageBoxButton.OK, MessageBoxImage.Information);
             }));
             menu.Items.Add(new Separator());
@@ -773,6 +835,7 @@ namespace GoodErpTimer
                 bool wasPaired = paired;
                 paired = m.Paired;
                 autostart = m.Autostart;
+                screenshots = m.Screenshots;
                 entryState = m.EntryState;
                 runningTaskId = m.EntryState == null ? 0 : m.TaskId;
                 runningTask = m.Task;

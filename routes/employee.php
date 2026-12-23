@@ -6,6 +6,7 @@ use App\Http\Controllers\Employee\FileController;
 use App\Http\Controllers\Employee\MyTaskController;
 use App\Http\Controllers\Employee\ProjectController;
 use App\Http\Controllers\Employee\ReportController;
+use App\Http\Controllers\Employee\ScreenshotController;
 use App\Http\Controllers\Employee\TagController;
 use App\Http\Controllers\Employee\TaskController;
 use App\Http\Controllers\Employee\TaskDiscussionController;
@@ -121,6 +122,7 @@ Route::prefix('employee')
 
             // Added by hand, and corrected by hand. Both need a reason; an edit is audit-logged.
             Route::post('/entries', [TimeEntryController::class, 'store'])->name('entries.store');
+            Route::delete('/screenshots/{screenshot}', [ScreenshotController::class, 'destroy'])->whereNumber('screenshot')->name('screenshots.destroy');
             Route::put('/entries/{timeEntry}', [TimeEntryController::class, 'update'])->name('entries.update');
         });
 

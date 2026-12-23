@@ -28,6 +28,7 @@ use App\Http\Controllers\Shared\ProfileTwoFactorController;
 use App\Http\Controllers\Shared\PushSubscriptionController;
 use App\Http\Controllers\Shared\RecurringExpenseController;
 use App\Http\Controllers\Shared\SalaryController;
+use App\Http\Controllers\Shared\ScreenshotController;
 use App\Http\Controllers\Shared\SearchController;
 use App\Http\Controllers\Shared\TaskTimerController;
 use App\Http\Controllers\Shared\TeamController;
@@ -319,6 +320,9 @@ Route::middleware(['auth', 'active', 'two-factor', 'throttle:authenticated'])->g
     Route::post('/attendance/corrections/{correction}/reject', [AttendanceCorrectionController::class, 'reject'])
         ->whereNumber('correction')
         ->name('attendance.corrections.reject');
+
+    // One screenshot's picture: its owner and an Admin, 404 to everybody else (decision 13-11).
+    Route::get('/time/screenshots/{screenshot}', ScreenshotController::class)->whereNumber('screenshot')->name('screenshots.show');
 
     // The task timer for everyone who works tasks (flow F3, decision 12-73): ▶ on a board card
     // or in the drawer, then ⏸ / resume / ⏹ on whatever is open. Shared for the clock's reason —

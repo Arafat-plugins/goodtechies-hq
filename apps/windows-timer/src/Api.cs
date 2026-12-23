@@ -25,7 +25,7 @@ namespace GoodErpTimer
 
     internal sealed class Api
     {
-        public const string Version = "1.4.0";
+        public const string Version = "1.5.0";
 
         private readonly HttpClient http;
 
@@ -37,7 +37,23 @@ namespace GoodErpTimer
             http.Timeout = TimeSpan.FromSeconds(30);
         }
 
-        public async Task<ApiResult> Send(string server, string token, string method, string path, object body)
+        public Task<ApiResult> Send(string server, string token, string method, string path, object body)
+        {
+            return SendContent(server, token, method, path, body == null ? null : new StringContent(Json.Write(body), Encoding.UTF8, "application/json"));
+        }
+
+        /// <summary>One blurred screenshot of a running timer (decision 13-11).</summary>
+        public Task<ApiResult> SendScreenshot(string server, string token, long entryId, byte[] jpeg)
+        {
+            var image = new ByteArrayContent(jpeg);
+            image.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            var form = new MultipartFormDataContent();
+            form.Add(new StringContent(entryId.ToString(System.Globalization.CultureInfo.InvariantCulture)), "\"time_entry_id\"");
+            form.Add(image, "\"image\"", "\"screenshot.jpg\"");
+            return SendContent(server, token, "POST", "/api/timer/screenshots", form);
+        }
+
+        private async Task<ApiResult> SendContent(string server, string token, string method, string path, HttpContent content)
         {
             var result = new ApiResult();
             try
@@ -49,10 +65,7 @@ namespace GoodErpTimer
                 {
                     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
                 }
-                if (body != null)
-                {
-                    request.Content = new StringContent(Json.Write(body), Encoding.UTF8, "application/json");
-                }
+                request.Content = content;
 
                 using (HttpResponseMessage response = await http.SendAsync(request))
                 {

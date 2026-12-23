@@ -25,7 +25,13 @@ The app, the website and the Chrome extension are **one timer**: start it in any
 **What it records while the timer runs:** the name of the program in front (for example Microsoft Word),
 whether the keyboard or mouse is in use, whether sound or a video is playing, whether the microphone is on, and
 how busy the open programs keep the computer. It
-never records window titles, file names, what you type, or screenshots.
+never records window titles, file names or what you type.
+
+**Screenshots** are off unless your administrator turns them on. Then the app tells you first and asks you to press
+**OK**; none is taken before that. It takes about 3 an hour at random times, only while your timer runs: none on a
+break, after End day or while the computer is locked. Each picture is blurred before it leaves your computer, only you
+and your administrator can see it, and it is deleted after 30 days. You see a small notice each time. To delete one:
+goodERP → **Time → My activity**. Its 20 minutes of work time are removed with it, and your administrator sees that.
 
 **After five minutes with nobody at the computer** the window comes up and counts the idle time. A video, a
 call, or a program working by itself (a render, an upload) is not idle. Choose **Keep time**,

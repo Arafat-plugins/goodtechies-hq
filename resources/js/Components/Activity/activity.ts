@@ -78,6 +78,27 @@ export interface ActivityEarlyFinish {
     written_at: string;
 }
 
+/** Decision 13-11: one blurred screenshot. Deleted by its owner: no picture, and the time that went with it. */
+export interface ActivityScreenshot {
+    id: number;
+    taken_at: string;
+    /** The 20 minutes it stands for. */
+    from: string;
+    to: string;
+    deleted_at: string | null;
+    removed_seconds: number;
+}
+
+/** Null for anybody who may not see them. */
+export interface ActivityScreenshots {
+    enabled: boolean;
+    keep_days: number;
+    /** The person has confirmed, in the Windows timer, that screenshots are taken. */
+    notice_seen: boolean;
+    can_delete: boolean;
+    items: ActivityScreenshot[];
+}
+
 export interface ActivityDayPayload {
     date: TimeDateNav;
     employee: { id: number; name: string };
