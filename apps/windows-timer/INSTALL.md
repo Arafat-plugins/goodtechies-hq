@@ -17,8 +17,8 @@
    - Forgot to start the timer? **Add time**: the day, from, to, and why. It counts once your administrator
      accepts it.
    - **End day** when you finish.
-   A green dot on the tray icon means working, amber means on a break. Closing the window keeps the timer
-   running in the tray. **Reports** shows your week.
+   A green dot on the tray icon means working, amber means on a break. While the timer runs its time stays on
+   the Windows taskbar, also when you close the window; point at it to see the task. **Activity** shows your day.
 
 The app, the website and the Chrome extension are **one timer**: start it in any of them.
 
@@ -26,6 +26,10 @@ The app, the website and the Chrome extension are **one timer**: start it in any
 whether the keyboard or mouse is in use, whether sound or a video is playing, whether the microphone is on, and
 how busy the open programs keep the computer. It
 never records window titles, file names or what you type.
+
+**To delete a program or website** from your day: **Activity** → the bin beside it (or goodERP → **Time → My activity**).
+Its name is removed for good and your work time stays the same. Your administrator sees that something was deleted, not
+what it was. If you use it again later, it shows again.
 
 **Screenshots** are off unless your administrator turns them on. Then the app tells you first and asks you to press
 **OK**; none is taken before that. It takes about 3 an hour at random times, only while your timer runs: none on a

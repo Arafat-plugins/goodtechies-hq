@@ -92,6 +92,10 @@ enum AuditEvent: string
 
     /** A person deleted one of their own screenshots, and its work time with it (decision 13-11). */
     case ScreenshotDeleted = 'screenshot.deleted';
+
+    /** A person deleted a program or website from their own activity: how long it had, never its name (decision 13-13). */
+    case ActivityDeleted = 'activity.deleted';
+
     // Part C §4 does not name attendance, and that is an omission rather than a decision: the
     // list it gives is "events that must be recorded", and an attendance record is what Phase 9
     // pays somebody from. An Admin correcting one is the same shape of act as changing a salary
@@ -311,6 +315,7 @@ enum AuditEvent: string
             self::ExtensionRevoked => 'Timer extension disconnected',
             self::TimerIdleDecision => 'Idle time decided',
             self::ScreenshotDeleted => 'Screenshot deleted',
+            self::ActivityDeleted => 'Program or website deleted',
             self::AttendanceEdited => 'Attendance corrected',
 
             self::LeaveApproved => 'Leave approved',
@@ -399,6 +404,7 @@ enum AuditEvent: string
             self::ExtensionRevoked,
             self::TimerIdleDecision,
             self::ScreenshotDeleted,
+            self::ActivityDeleted,
             self::AttendanceEdited => self::GROUP_TIME,
 
             self::LeaveApproved,

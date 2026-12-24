@@ -4,7 +4,7 @@ A tray app for remote employees (December 2026 issue list, phase 4; decision 13-
 timer as the website and the Chrome extension, and it names the **program in front** each minute,
 which the extension cannot see ("Outside Chrome (other programs)" on Remote activity).
 
-- **No install, no runtime:** a 128 KB `goodERP-Timer.exe` for the .NET Framework 4.8 that every
+- **No install, no runtime:** a 208 KB `goodERP-Timer.exe` for the .NET Framework 4.8 that every
   Windows 10/11 PC already has. Runs as the signed-in user (no administrator prompt).
 - **Pairs with the extension's code** (Profile → Connect timer extension), `client: desktop`.
 - **Each minute, while the timer runs:** the program in front (name only, e.g. "Microsoft Word"),
@@ -35,9 +35,13 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
   to 60 minutes. **Back to work** ends either.
 - **Add time (1.2.0):** time worked with the timer off (day, from, to, task or general work, why). It waits for
   an Admin and counts once they accept it; time already recorded is refused.
-- **The window:** Timer / Tasks / Reports tabs, no explanations on screen (what is recorded is in the ••• menu
+- **The window:** Timer / Tasks / Activity tabs, no explanations on screen (what is recorded is in the ••• menu
   and in INSTALL.md). One fixed size on every tab; who is signed in is in the title bar ("Tapu — goodERP
-  Timer", with "(offline)" when it is). Tasks also lists today's time per task. Reports fits without scrolling (week hours by day, half-ring by project).
+  Timer", with "(offline)" when it is). Tasks also lists today's time per task. Activity is one day (totals, programs, websites),
+  eight rows a page so it never scrolls; each program or website has a delete button (decision 13-13).
+- **On the taskbar (1.6.0):** while a timer runs the window stays there; closing it minimises it (`MainView.Park`). The
+  title is "1:24 · task — person", the big icon is the time, and hovering shows a card with the time and the task
+  (`src/TaskbarTime.cs`). With nothing running, closing hides it to the tray.
 
 | File | What it is |
 | --- | --- |
@@ -45,8 +49,9 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
 | `src/Activity.cs` | Windows readings: program in front, last input, speaker level, microphone in use |
 | `src/Api.cs`, `src/Store.cs` | The timer API; settings in `%APPDATA%\goodERP Timer\` (token encrypted for this Windows user, DPAPI) |
 | `src/TrayApp.cs`, `src/Program.cs` | The tray icon and menu, the minute loop, single instance, crash log (`%APPDATA%\goodERP Timer\error.log`) |
-| `src/Ui.cs`, `assets/*.xaml` | The window (WPF, loaded at run time by `XamlReader`, so `csc.exe` is still all the build needs): Connect; Timer (ring, Start work / Break / End day, the running task, Add time), Tasks (drop-downs, today per task), Reports (week bars, project half-ring); the question dialog (break reason, early-finish reason) and Add time. Light/dark with Windows, blue-violet |
-| `tests/SelfTest.cs` | 109 checks of `Logic.cs`, run by every build |
+| `src/Ui.cs`, `assets/*.xaml` | The window (WPF, loaded at run time by `XamlReader`, so `csc.exe` is still all the build needs): Connect; Timer (ring, Start work / Break / End day, the running task, Add time), Tasks (drop-downs, today per task), Activity (the day, with delete); the question dialog (break reason, early-finish reason) and Add time. Light/dark with Windows, blue-violet |
+| `src/TaskbarTime.cs` | The taskbar icon that says the time, and the hover card |
+| `tests/SelfTest.cs` | 106 checks of `Logic.cs`, run by every build |
 | `tests/Probe.cs` | A real-PC, real-server check: Windows readings, then pair → start → one minute with programs → stop |
 | `tests/Seed.cs` | Screenshot helper: pairs this Windows user's settings with a server and starts a timer; `--clear` undoes all of it |
 

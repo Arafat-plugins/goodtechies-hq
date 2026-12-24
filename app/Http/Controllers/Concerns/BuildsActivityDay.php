@@ -6,6 +6,7 @@ use App\Models\EarlyFinishReason;
 use App\Models\Employee;
 use App\Models\TimeEntry;
 use App\Models\TimeEntryBreak;
+use App\Services\ActivityDeletionService;
 use App\Services\ActivityService;
 use App\Support\ActivityState;
 use App\Support\BreakReason;
@@ -104,14 +105,16 @@ trait BuildsActivityDay
         $allSites = $activity->sitesFor($employee, $date);
         $sites = array_values(array_filter($allSites, fn (array $site): bool => $site['seconds'] >= self::SITE_MIN_SECONDS));
         $hidden = array_values(array_filter($allSites, fn (array $site): bool => $site['seconds'] < self::SITE_MIN_SECONDS));
-        $siteSeconds = array_sum(array_column($sites, 'seconds'));
+        // Decision 13-13: what the person deleted has no name any more, and keeps its share of the day.
+        $deleted = app(ActivityDeletionService::class)->forDay($employee, $date);
+        $siteSeconds = array_sum(array_column($sites, 'seconds')) + $deleted['sites']['seconds'];
 
         // December 2026 issue list, phase 4: the programs the Windows timer app saw in front, with
         // the same five-minute floor. Empty for anybody who does not run the app.
         $allPrograms = $activity->programsFor($employee, $date);
         $programs = array_values(array_filter($allPrograms, fn (array $p): bool => $p['seconds'] >= self::SITE_MIN_SECONDS));
         $hiddenPrograms = array_values(array_filter($allPrograms, fn (array $p): bool => $p['seconds'] < self::SITE_MIN_SECONDS));
-        $programSeconds = array_sum(array_column($programs, 'seconds'));
+        $programSeconds = array_sum(array_column($programs, 'seconds')) + $deleted['programs']['seconds'];
 
         return [
             'date' => [
@@ -146,6 +149,10 @@ trait BuildsActivityDay
             'programs_hidden' => [
                 'count' => count($hiddenPrograms),
                 'seconds' => (int) array_sum(array_column($hiddenPrograms, 'seconds')),
+            ],
+            'deleted' => [
+                'programs' => $deleted['programs'] + ['share' => $programSeconds === 0 ? 0 : (int) round($deleted['programs']['seconds'] / $programSeconds * 100)],
+                'sites' => $deleted['sites'] + ['share' => $siteSeconds === 0 ? 0 : (int) round($deleted['sites']['seconds'] / $siteSeconds * 100)],
             ],
             // Decision 13-03: the day's breaks and why, and — when the day finished below target
             // — the reason the person wrote the next time they started.

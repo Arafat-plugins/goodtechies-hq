@@ -587,35 +587,17 @@ namespace GoodErpTimer
             return (int)Math.Floor(Math.Max(0, done) * 100 / target);
         }
 
-        /// <summary>"21 – 27 Dec 2026", "30 Nov – 6 Dec 2026", "28 Dec 2026 – 3 Jan 2027".</summary>
-        public static string WeekLabel(DateTime start, DateTime end)
+        /// <summary>At most `max` characters, the last one an ellipsis when it was longer.</summary>
+        public static string Short(string text, int max)
         {
-            var c = CultureInfo.InvariantCulture;
-            if (start.Year != end.Year)
-            {
-                return start.ToString("d MMM yyyy", c) + " \u2013 " + end.ToString("d MMM yyyy", c);
-            }
-            if (start.Month != end.Month)
-            {
-                return start.ToString("d MMM", c) + " \u2013 " + end.ToString("d MMM yyyy", c);
-            }
-            return start.ToString("%d", c) + " \u2013 " + end.ToString("d MMM yyyy", c);
-        }
-
-        /// <summary>The chart's x axis for the longest day: the axis length and the gap between ticks, in hours.</summary>
-        public static int[] Axis(double maxSeconds)
-        {
-            int hours = (int)Math.Ceiling(Math.Max(0, maxSeconds) / 3600.0);
-            int step = hours <= 4 ? 1 : hours <= 8 ? 2 : hours <= 16 ? 4 : 6;
-            int length = Math.Max(4, (int)Math.Ceiling(hours / (double)step) * step);
-            return new[] { length, step };
+            text = (text ?? "").Trim();
+            return text.Length <= max ? text : text.Substring(0, max - 1).TrimEnd() + "\u2026";
         }
     }
 
     /// <summary>
     /// One colour per project in the task pills, given in name order after a Reset, so projects next
-    /// to each other differ (six colours repeat past six projects). The week chart colours by the
-    /// project's rank that week instead, so no two in one chart share a colour.
+    /// to each other differ (six colours repeat past six projects).
     /// </summary>
     public sealed class ProjectColours
     {

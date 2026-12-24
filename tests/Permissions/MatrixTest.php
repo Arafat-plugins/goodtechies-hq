@@ -1271,6 +1271,10 @@ function permissionMatrix(): array
         ['POST', 'api/timer/resume', $apiAction],
         ['POST', 'api/timer/stop', $apiAction],
         ['POST', 'api/timer/entries', $apiAction],
+        // The Windows app's Activity tab (decision 13-13): the caller's own day only.
+        ['GET', 'api/timer/activity', $api],
+        ['POST', 'api/timer/activity/delete', $apiAction],
+        ['DELETE', 'employee/time/activity/item', $timerAction],
         // Screenshots (decision 13-11). The notice is about one paired computer, and the matrix's
         // session is none: 404, as `disconnect` answers.
         ['POST', 'api/timer/screenshots/notice', ['REMOTE_EMPLOYEE' => 404] + $api],

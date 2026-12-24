@@ -168,12 +168,9 @@ internal static class SelfTest
         Equal(78, Look.Percent(14040, 18000), "percent of the target");
         Equal(0, Look.Percent(500, 0), "no target, no percent");
         Equal(112, Look.Percent(20160, 18000), "past the target");
-        Equal("21 \u2013 27 Dec 2026", Look.WeekLabel(new DateTime(2026, 12, 21), new DateTime(2026, 12, 27)), "a week in one month");
-        Equal("30 Nov \u2013 6 Dec 2026", Look.WeekLabel(new DateTime(2026, 11, 30), new DateTime(2026, 12, 6)), "a week across two months");
-        Equal("28 Dec 2026 \u2013 3 Jan 2027", Look.WeekLabel(new DateTime(2026, 12, 28), new DateTime(2027, 1, 3)), "a week across two years");
-        Equal("4,1", string.Join(",", Look.Axis(0)), "an empty week still has an axis");
-        Equal("6,2", string.Join(",", Look.Axis(5.5 * 3600)), "5.5 h");
-        Equal("12,4", string.Join(",", Look.Axis(9 * 3600)), "9 h");
+        Equal("Homepage design", Look.Short(" Homepage design ", 32), "a short task as it is");
+        Equal("Homepage design for the\u2026", Look.Short("Homepage design for the new website", 25), "a long one cut, no space before the dots");
+        Equal("", Look.Short(null, 32), "no task");
         var colours = new ProjectColours();
         colours.Reset(new[] { "Website", "App", "website", null });
         Equal(0, colours.Index(""), "no project sorts first");

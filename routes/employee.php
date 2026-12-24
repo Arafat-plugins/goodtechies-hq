@@ -102,6 +102,7 @@ Route::prefix('employee')
         Route::prefix('time')->name('time.')->group(function () {
             Route::get('/', [TimeController::class, 'index'])->name('index');
             Route::get('/activity', [ActivityController::class, 'index'])->name('activity');
+            Route::delete('/activity/item', [ActivityController::class, 'destroy'])->name('activity.destroy');
 
             // JSON, polled by the persistent bar beside whatever page the person is on. An
             // Inertia visit would re-render that page every minute.

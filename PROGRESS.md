@@ -1774,6 +1774,17 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
 - Tried for real on this PC with two screens: notice, Cancel, OK, picture, corner notice, both activity pages, delete.
 - Remote staff need the new `goodERP-Timer.exe`; older ones take no screenshots.
 
+### Timer on the taskbar, Activity tab, delete a program or website — 24 Dec 2026 ✅ (decision 13-13)
+
+- Three requests from a remote employee. Timer 1.6.0, self-test 106. Migration `2026_12_24_0001` only adds a table.
+- `ActivityDeleteTest` (11): the name goes, the work time stays, an Admin sees no name, another person's day and other
+  roles are refused, a minute sent again does not bring the name back.
+- Tried for real on this PC: taskbar title and hover card, closing, break, the server's idle pause, End day, delete and
+  Cancel; on the website as the person, as Admin and at phone width.
+- Not seen for real: the time drawn on a **large** taskbar icon (this PC uses small buttons, which show the text instead).
+- Deploy the server first, then give remote staff the new `goodERP-Timer.exe`: against an older server the Activity tab
+  says the server needs its update.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

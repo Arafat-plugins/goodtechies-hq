@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { AppWindow } from '@lucide/vue';
-import type { ActivityProgram } from '@/Components/Activity/activity';
+import type { ActivityDeleted, ActivityProgram } from '@/Components/Activity/activity';
+import ActivityDelete from '@/Components/Activity/ActivityDelete.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import { formatDuration } from '@/Components/Timer/timer';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
@@ -15,6 +16,11 @@ defineProps<{
     programs: ActivityProgram[];
     hidden: { count: number; seconds: number };
     minMinutes: number;
+    /** Decision 13-13: deleted by the person. The time stays, the name does not. */
+    deleted: ActivityDeleted;
+    /** The day shown, `Y-m-d`. */
+    date: string;
+    canDelete?: boolean;
 }>();
 
 const headClass = 'text-xs uppercase text-muted-foreground';
@@ -26,12 +32,13 @@ const headClass = 'text-xs uppercase text-muted-foreground';
             <CardTitle class="text-sm font-medium">Programs</CardTitle>
         </CardHeader>
         <CardContent class="min-w-0">
-            <Table v-if="programs.length > 0">
+            <Table v-if="programs.length > 0 || deleted.count > 0">
                 <TableHeader>
                     <TableRow>
                         <TableHead :class="headClass">Program</TableHead>
                         <TableHead :class="[headClass, 'text-right']">Time</TableHead>
                         <TableHead :class="[headClass, 'text-right']">Share</TableHead>
+                        <TableHead v-if="canDelete" class="w-10"><span class="sr-only">Delete</span></TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -39,6 +46,15 @@ const headClass = 'text-xs uppercase text-muted-foreground';
                         <TableCell class="max-w-0 truncate font-medium" :title="row.program">{{ row.program }}</TableCell>
                         <TableCell class="text-right tabular-nums">{{ formatDuration(row.seconds) }}</TableCell>
                         <TableCell class="text-right tabular-nums">{{ row.share }} %</TableCell>
+                        <TableCell v-if="canDelete" class="py-1 text-right">
+                            <ActivityDelete kind="program" :name="row.program" :date="date" />
+                        </TableCell>
+                    </TableRow>
+                    <TableRow v-if="deleted.count > 0" class="text-muted-foreground" data-activity-deleted>
+                        <TableCell>Deleted{{ deleted.count > 1 ? ` (${deleted.count})` : '' }}</TableCell>
+                        <TableCell class="text-right tabular-nums">{{ formatDuration(deleted.seconds) }}</TableCell>
+                        <TableCell class="text-right tabular-nums">{{ deleted.share }} %</TableCell>
+                        <TableCell v-if="canDelete" />
                     </TableRow>
                 </TableBody>
             </Table>

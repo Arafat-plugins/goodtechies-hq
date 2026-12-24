@@ -23,7 +23,7 @@ defineProps<{
 
     <EmployeeLayout>
         <PageShell title="My activity" :breadcrumb="[{ label: 'Time', href: '/employee/time' }, { label: 'My activity' }]">
-            <ActivityDay :activity="activity" :screenshots="screenshots" />
+            <ActivityDay :activity="activity" :screenshots="screenshots" can-delete />
         </PageShell>
     </EmployeeLayout>
 </template>

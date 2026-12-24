@@ -25,6 +25,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 const props = defineProps<{
     activity: ActivityDayPayload;
     screenshots?: ActivityScreenshots | null;
+    /** The person's own page: they may delete a program or website (decision 13-13). */
+    canDelete?: boolean;
 }>();
 
 const page = usePage();
@@ -174,15 +176,21 @@ const STATE_STATUS: Record<ActivitySession['state'], StatusKey> = {
 
                 <!-- December 2026 issue list, phase 4: shown only when the Windows timer app sent programs. -->
                 <ProgramTable
-                    v-if="activity.programs.length > 0 || activity.programs_hidden.count > 0"
+                    v-if="activity.programs.length > 0 || activity.programs_hidden.count > 0 || activity.deleted.programs.count > 0"
                     :programs="activity.programs"
                     :hidden="activity.programs_hidden"
                     :min-minutes="activity.sites_hidden.min_minutes"
+                    :deleted="activity.deleted.programs"
+                    :date="activity.date.value"
+                    :can-delete="canDelete"
                 />
                 <SiteTable
                     :sites="activity.sites"
                     :hidden="activity.sites_hidden"
                     :programs-shown="activity.programs.length > 0"
+                    :deleted="activity.deleted.sites"
+                    :date="activity.date.value"
+                    :can-delete="canDelete"
                 />
             </div>
 

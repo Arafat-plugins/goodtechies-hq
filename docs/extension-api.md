@@ -30,7 +30,9 @@ this file disagree, this file wins until a decision changes it. Dates are ISO 86
 | `POST /api/extension/disconnect` | any of the three | — | `204` (token deleted, device revoked) |
 | `GET /api/timer/state` | `timer:track` | — | `200 State` |
 | `GET /api/timer/tasks` | `timer:read-tasks` | — | `200 {tasks:[{id,title,project}]}` (`BuildsTimerState::timeableTasks`) |
-| `GET /api/timer/week?offset=0` | `timer:track` | — | `200 {week:{start,end,offset,total_seconds,target_seconds_per_day,days:[{date,seconds,projects:[{name,seconds}]}],projects:[{name,seconds}]}}` — the caller's own counted hours, Mon–Sun, `offset` −52…0 (clamped); the Windows app's week chart |
+| `GET /api/timer/week?offset=0` | `timer:track` | — | `200 {week:{start,end,offset,total_seconds,target_seconds_per_day,days:[{date,seconds,projects:[{name,seconds}]}],projects:[{name,seconds}]}}` — the caller's own counted hours, Mon–Sun, `offset` −52…0 (clamped); the week chart of the Windows app up to 1.5.0 |
+| `GET /api/timer/activity?date=` | `timer:track` | — | `200 {activity:{date,summary,programs,programs_hidden,sites,sites_hidden,deleted}}` — the caller's own day (§11); no `date`: today |
+| `POST /api/timer/activity/delete` | `timer:track` | `{date, kind: program\|site, name}` | `200 {activity}` — the day without it (§11) |
 | `POST /api/timer/start` | `timer:track` | `{task_id?, client_uuid, started_at?, early_reason?}` | `200 State`. **Main timer (§4a):** with nothing open it starts the day — `task_id` null is general work — after the early-finish check (`422 early_reason_required` until `early_reason` comes); with the main timer going it SWITCHES the time to `task_id`, or back to general work with `task_id` null |
 | `POST /api/timer/pause` | `timer:track` | `{time_entry_id, reason?, note?}` | `200 State`. A break: `reason` ∈ `break_reasons[].code`, `note` required for `other` (≤ 200). Optional only for clients before 0.2.0 |
 | `POST /api/timer/resume` | `timer:track` | `{time_entry_id}` | `200 State` |
@@ -218,7 +220,7 @@ timer's existing `/employee/time/replay` is untouched.
 
 On every `pause` and `stop`, `ActivityRollup::for(entry)` writes `active_minutes`, `media_minutes`,
 `call_minutes`, `idle_minutes` from `activity_samples`. `hq:prune-activity` (daily 03:30) deletes
-`activity_samples` and `activity_sites` older than `settings.activity_retention_days` (default 90); the rollup
+`activity_samples`, `activity_sites` and `activity_deletions` older than `settings.activity_retention_days` (default 90); the rollup
 columns stay. `hq:reconcile-activity` from the Phase 11 plan is **not** built: rollups run synchronously.
 
 ## 9. Extension state (chrome.storage) — D3 builds to this
@@ -255,3 +257,16 @@ screen to an eighth (more on a scaled display) before anything else: the readabl
   The row stays, so an Admin sees it, and it is in the audit log.
 - **After 30 days** pictures and rows go (`hq:prune-activity`), and are out of reach from the 30th day itself.
 
+## 11. The Activity day, and deleting from it (decision 13-13)
+
+The same day "My activity" shows (`BuildsActivityDay`), without its sessions. Always the caller's own: whose day it is
+comes from the token, never from the request.
+
+- **Delete:** one program, or one website (`kind: site`), from one day. Every row of that name on that day goes, so it is
+  gone from the lists and from the day line. The samples and the work time stay.
+- **What is left:** `activity_deletions` (day, kind, seconds; never the name), shown as `deleted.programs` and
+  `deleted.sites` `{count, seconds, share}` to the person and to an Admin, and `activity.deleted` in the audit log.
+- A name that is not in the day (deleted already): `200` with the day as it is, and nothing recorded.
+- A minute already stored is never replaced by the same client (§5), so sending it again does not bring the name back.
+  Using the program later does show it again, from then on.
+- An Admin has no delete. The website's own route is `DELETE /employee/time/activity/item`.

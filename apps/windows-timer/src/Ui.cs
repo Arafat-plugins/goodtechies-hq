@@ -1,5 +1,5 @@
 // Ui.cs — the modern window (WPF, December 2026; second pass after the owner's reference design:
-// a round timer ring, Timer / Tasks / Reports tabs, tasks as coloured pills and a week chart).
+// a round timer ring, Timer / Tasks / Activity tabs, tasks as coloured pills).
 // The layouts are XAML files embedded in the exe (assets\*.xaml) and loaded at run time with
 // XamlReader, so the build needs only csc.exe: no XAML compiler, no SDK. Colours follow Windows'
 // light/dark app setting.
@@ -29,10 +29,9 @@ namespace GoodErpTimer
         public static bool Dark;
 
         // One colour per project (Look.Colours of them): deep → soft is a task pill's gradient, white
-        // text on it; bright is the same hue in the week bars and the project ring.
+        // text on it.
         private static readonly string[] DeepHex = { "#6D28D9", "#4338CA", "#C2410C", "#BE185D", "#0F766E", "#0369A1" };
         private static readonly string[] SoftHex = { "#9061F9", "#6E72F2", "#DD5A17", "#DB2777", "#0E8C80", "#0284C7" };
-        private static readonly string[] BrightHex = { "#A855F7", "#5B7CFA", "#FB923C", "#F43F5E", "#14B8A6", "#38BDF8" };
 
         public static void Apply(Application app)
         {
@@ -86,11 +85,6 @@ namespace GoodErpTimer
         {
             int i = ((index % Look.Colours) + Look.Colours) % Look.Colours;
             return Gradient(DeepHex[i], SoftHex[i], new Point(0, 0.5), new Point(1, 0.5));
-        }
-
-        public static Brush Bright(int index)
-        {
-            return Brush(BrightHex[((index % Look.Colours) + Look.Colours) % Look.Colours]);
         }
 
         private static bool WindowsUsesDarkApps()
@@ -181,20 +175,25 @@ namespace GoodErpTimer
         public List<Dictionary<string, object>> ByTask = new List<Dictionary<string, object>>();
     }
 
-    /// <summary>The main window: Connect, and once connected the Timer, Tasks and Reports tabs.</summary>
+    /// <summary>The main window: Connect, and once connected the Timer, Tasks and Activity tabs.</summary>
     internal sealed class MainView
     {
         public const string NoProject = "No project";
         private const string GeneralWork = "General work"; // time with no task has no project
         private const double RingSize = 236;
-        private const int LegendRows = 5;
+        private const int RowsPerPage = 8;
         private const double RingStroke = 16;
 
         public Func<string, string, string, Task<string>> Connect;
         /// <summary>Start work (null: general work) or switch the main timer to a task.</summary>
         public Func<long?, string, Task<string>> Start;
         public Action WantsTasks;
-        public Action<int> WantsWeek;
+        /// <summary>The day to show, "yyyy-MM-dd"; null is today by the server's calendar.</summary>
+        public Action<string> WantsDay;
+        /// <summary>The day, "program" or "site", and its name.</summary>
+        public Action<string, string, string> DeleteActivity;
+        /// <summary>The window came back from the taskbar.</summary>
+        public Action Opened;
         public Action<string, string> TakeBreak;
         public Action Resume;
         public Action EndDay;
@@ -222,7 +221,15 @@ namespace GoodErpTimer
         private bool screenshots;
         private string entryState;
         private string page = "timer";
-        private int weekOffset;
+        // The Activity tab: the day asked for (null: today), its answer, and which rows are shown.
+        private string dayAsked;
+        private DateTime dayAskedAt;
+        private Dictionary<string, object> day;
+        private string activityKind = "program";
+        private int activityPage;
+        // A timer runs or is on a break: the window belongs on the taskbar.
+        private bool onTaskbar;
+        private readonly TaskbarTime taskbarTime = new TaskbarTime();
         private int tasksVersion;
         private long runningTaskId;
         private string runningTask;
@@ -235,7 +242,6 @@ namespace GoodErpTimer
         private double todayDone;
         private Window asking;
         private List<Dictionary<string, object>> tasks = new List<Dictionary<string, object>>();
-        private Dictionary<string, object> week;
 
         private T El<T>(string name) where T : class
         {
@@ -247,11 +253,23 @@ namespace GoodErpTimer
             window = Theme.Load("MainWindow.xaml");
             window.Height = Math.Min(window.Height, SystemParameters.WorkArea.Height - 24);
 
+            window.StateChanged += delegate
+            {
+                if (IsOpen)
+                {
+                    Position();
+                    if (Opened != null) Opened();
+                }
+            };
             window.Closing += delegate(object s, System.ComponentModel.CancelEventArgs e)
             {
                 e.Cancel = true;
-                window.Hide();
-                if (idle && IdleAnswer != null) IdleAnswer(null);
+                // Not inside Closing: WPF refuses to minimise or show a window there, and closes it for good.
+                window.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    Park();
+                    if (idle && IdleAnswer != null) IdleAnswer(null);
+                }));
             };
 
             El<Button>("ConnectButton").Click += async delegate
@@ -282,7 +300,9 @@ namespace GoodErpTimer
 
             El<RadioButton>("TabTimer").Checked += delegate { SetPage("timer"); };
             El<RadioButton>("TabTasks").Checked += delegate { SetPage("tasks"); };
-            El<RadioButton>("TabWeek").Checked += delegate { SetPage("week"); };
+            El<RadioButton>("TabActivity").Checked += delegate { SetPage("activity"); };
+            El<RadioButton>("ShowPrograms").Checked += delegate { ShowActivity("program"); };
+            El<RadioButton>("ShowSites").Checked += delegate { ShowActivity("site"); };
             El<Button>("AddTimeButton").Click += delegate { AskAddTime(); };
             El<ComboBox>("ProjectBox").SelectionChanged += delegate { FillTaskBox(); };
             El<ComboBox>("TaskBox").SelectionChanged += delegate { El<TextBlock>("TaskError").Visibility = Visibility.Collapsed; };
@@ -298,16 +318,15 @@ namespace GoodErpTimer
                 await StartTask((long)Json.Num(task, "id", 0), Json.Str(task, "project"));
             };
 
-            El<Button>("PrevWeek").Click += delegate
+            El<Button>("PrevDay").Click += delegate { AskDay(Json.Str(Json.Obj(day, "date"), "previous")); };
+            El<Button>("NextDay").Click += delegate
             {
-                weekOffset = Math.Max(-52, weekOffset - 1);
-                AskWeek();
+                var date = Json.Obj(day, "date");
+                string next = Json.Str(date, "next");
+                AskDay(next == Json.Str(date, "today") ? null : next);
             };
-            El<Button>("NextWeek").Click += delegate
-            {
-                weekOffset = Math.Min(0, weekOffset + 1);
-                AskWeek();
-            };
+            El<Button>("PagerBack").Click += delegate { activityPage--; DrawRows(); };
+            El<Button>("PagerOn").Click += delegate { activityPage++; DrawRows(); };
 
             El<Button>("PauseButton").Click += delegate
             {
@@ -349,9 +368,77 @@ namespace GoodErpTimer
 
         // ================================================================== window
 
-        public bool IsVisible
+        /// <summary>On the screen: not in the tray, and not only on the taskbar.</summary>
+        public bool IsOpen
         {
-            get { return window.IsVisible; }
+            get { return window.IsVisible && window.WindowState != WindowState.Minimized; }
+        }
+
+        /// <summary>
+        /// Off the screen. While a timer runs the window stays on the taskbar, with the time on its
+        /// icon and the task in its title (decision 13-13); otherwise only the tray icon is left.
+        /// </summary>
+        private void Park()
+        {
+            if (!onTaskbar)
+            {
+                window.Hide();
+                return;
+            }
+            FirstPlace();
+            window.ShowActivated = false;
+            window.WindowState = WindowState.Minimized;
+            window.Show();
+            window.ShowActivated = true;
+        }
+
+        /// <summary>The taskbar's part, once a second whether the window is open or not.</summary>
+        public void ShowTaskbar(ViewModel m)
+        {
+            bool on = m.Paired && m.EntryState != null;
+            bool paused = m.EntryState == "paused";
+            string user = (m.User ?? "Connected") + (m.Online ? "" : " (offline)");
+            string time = Hm(Done(m));
+            string now = m.IdleSince.HasValue ? "Idle" : paused ? "On a break" + (m.BreakLabel == null ? "" : ": " + m.BreakLabel)
+                : m.Meeting ? "In a meeting"
+                : m.Task ?? GeneralWork;
+
+            // Whose timer it is stays in the title, on every tab.
+            window.Title = !m.Paired ? "goodERP Timer" : on ? time + " · " + Look.Short(now, 32) + " — " + user : user + " — goodERP Timer";
+
+            bool was = onTaskbar;
+            onTaskbar = on;
+            IntPtr hwnd = new WindowInteropHelper(window).EnsureHandle();
+            if (on)
+            {
+                taskbarTime.Show(hwnd, time, paused);
+                taskbarTime.Card(hwnd, time, now, paused || m.Meeting || m.IdleSince.HasValue ? null : m.Project, paused);
+                if (!window.IsVisible)
+                {
+                    Park();
+                }
+            }
+            else
+            {
+                taskbarTime.Clear(hwnd);
+                taskbarTime.Card(hwnd, null, null, null, false);
+                if (was && !IsOpen)
+                {
+                    window.Hide();
+                }
+            }
+        }
+
+        /// <summary>Today's work as the ring counts it. While the idle question is open it stands where the person left it.</summary>
+        private static double Done(ViewModel m)
+        {
+            return m.TodayCounted + (m.EntryState == null ? 0 : WorkedNow(m));
+        }
+
+        private static double WorkedNow(ViewModel m)
+        {
+            double away = m.IdleSince.HasValue && !m.IdlePaused ? Math.Max(0, (DateTime.Now - m.IdleSince.Value).TotalSeconds) : 0;
+            return Math.Max(0, m.Elapsed - away);
         }
 
         public void Show()
@@ -367,9 +454,9 @@ namespace GoodErpTimer
 
         public void Toggle()
         {
-            if (window.IsVisible && window.IsActive)
+            if (IsOpen && window.IsActive)
             {
-                window.Hide();
+                Park();
             }
             else
             {
@@ -392,18 +479,20 @@ namespace GoodErpTimer
             {
                 asking.Close();
             }
-            idleWasHidden = !window.IsVisible || window.WindowState == WindowState.Minimized;
+            idleWasHidden = !IsOpen;
             // Over everything but without the keyboard: a key pressed on coming back must neither answer
             // the question nor go missing from what the person was writing.
             // On top BEFORE it is shown: Windows ignores the request for a window that came out of the tray
             // without being activated.
             OnTop(true);
-            window.ShowActivated = false;
-            window.Show();
-            if (window.WindowState == WindowState.Minimized)
+            if (window.IsVisible && !IsOpen)
             {
-                window.WindowState = WindowState.Normal;
+                const int restoredWithoutFocus = 4; // WPF's own way back from the taskbar takes the keyboard
+                ShowWindow(new WindowInteropHelper(window).Handle, restoredWithoutFocus);
             }
+            window.ShowActivated = false;
+            window.WindowState = WindowState.Normal;
+            window.Show();
             window.ShowActivated = true;
             Position();
             System.Windows.Input.FocusManager.SetFocusedElement(window, null);
@@ -418,6 +507,9 @@ namespace GoodErpTimer
 
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hwnd, int how);
 
         /// <summary>Over every other window, or not. Asked of Windows itself: WPF's Topmost does nothing for a window shown without activating it.</summary>
         private void OnTop(bool on)
@@ -445,8 +537,10 @@ namespace GoodErpTimer
         /// <summary>Told before the first screenshot. Enter pressed by accident is not a yes.</summary>
         public bool ConfirmScreenshots()
         {
-            return MessageBox.Show(window, "goodERP now takes screenshots while you work.\n\n" + ScreenshotRules + "\n\nPress OK to confirm you have read this. No screenshot is taken before that.",
-                "goodERP Timer", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+            string words = "goodERP now takes screenshots while you work.\n\n" + ScreenshotRules + "\n\nPress OK to confirm you have read this. No screenshot is taken before that.";
+            return (IsOpen
+                ? MessageBox.Show(window, words, "goodERP Timer", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel)
+                : MessageBox.Show(words, "goodERP Timer", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel)) == MessageBoxResult.OK;
         }
 
         /// <summary>A few words in the corner for three seconds. Its own window: Windows hides tray messages in full screen and in Focus assist.</summary>
@@ -494,7 +588,7 @@ namespace GoodErpTimer
             window.Top = idleCameFrom.Y;
             if (idleWasHidden)
             {
-                window.Hide();
+                Park();
             }
         }
 
@@ -504,22 +598,32 @@ namespace GoodErpTimer
         /// </summary>
         private void Position()
         {
-            if (window.ActualHeight <= 0)
+            if (window.ActualHeight <= 0 || !IsOpen)
             {
+                return;
+            }
+            if (!positioned)
+            {
+                FirstPlace();
                 return;
             }
             Rect area = SystemParameters.WorkArea;
-            if (!positioned)
-            {
-                window.Left = area.Right - window.ActualWidth - 12;
-                window.Top = Math.Max(area.Top + 12, area.Bottom - window.ActualHeight - 12);
-                positioned = true;
-                return;
-            }
             if (window.Top + window.ActualHeight > area.Bottom - 8)
             {
                 window.Top = Math.Max(area.Top + 8, area.Bottom - window.ActualHeight - 8);
             }
+        }
+
+        private void FirstPlace()
+        {
+            if (positioned)
+            {
+                return;
+            }
+            Rect area = SystemParameters.WorkArea;
+            window.Left = area.Right - window.Width - 12;
+            window.Top = Math.Max(area.Top + 12, area.Bottom - window.Height - 12);
+            positioned = true;
         }
 
         private void OpenMenu()
@@ -571,13 +675,13 @@ namespace GoodErpTimer
             page = name;
             El<StackPanel>("TimerPage").Visibility = paired && name == "timer" ? Visibility.Visible : Visibility.Collapsed;
             El<StackPanel>("TasksPage").Visibility = paired && name == "tasks" ? Visibility.Visible : Visibility.Collapsed;
-            El<StackPanel>("WeekPage").Visibility = paired && name == "week" ? Visibility.Visible : Visibility.Collapsed;
-            El<TextBlock>("PageTitle").Text = !paired ? "Connect" : name == "tasks" ? "Tasks" : name == "week" ? "Reports" : "Timer";
+            El<StackPanel>("ActivityPage").Visibility = paired && name == "activity" ? Visibility.Visible : Visibility.Collapsed;
+            El<TextBlock>("PageTitle").Text = !paired ? "Connect" : name == "tasks" ? "Tasks" : name == "activity" ? "Activity" : "Timer";
             El<ScrollViewer>("Scroller").ScrollToTop();
 
-            if (name == "week")
+            if (name == "activity")
             {
-                AskWeek();
+                AskDay(dayAsked);
             }
             else if (name == "tasks" && WantsTasks != null)
             {
@@ -610,10 +714,6 @@ namespace GoodErpTimer
             quickKey = null;
             ShowRunningTask();
             FillProjectBox(lastProject);
-            if (week != null)
-            {
-                DrawWeek();
-            }
         }
 
         /// <summary>The task being timed, and only that: it comes here from the Tasks tab and leaves when it is stopped.</summary>
@@ -845,8 +945,7 @@ namespace GoodErpTimer
                 bool paused = m.EntryState == "paused";
                 bool on = running || paused;
 
-                // Whose timer this is, on every tab, the taskbar and Alt+Tab.
-                window.Title = !m.Paired ? "goodERP Timer" : (m.User ?? "Connected") + (m.Online ? "" : " (offline)") + " — goodERP Timer";
+                ShowTaskbar(m);
                 El<Border>("ConnectCard").Visibility = m.Paired ? Visibility.Collapsed : Visibility.Visible;
                 El<UniformGrid>("Tabs").Visibility = m.Paired ? Visibility.Visible : Visibility.Collapsed;
                 if (wasPaired != paired)
@@ -863,8 +962,8 @@ namespace GoodErpTimer
                 idlePaused = m.IdlePaused;
                 double idleSeconds = idle ? Math.Max(0, (DateTime.Now - m.IdleSince.Value).TotalSeconds) : 0;
                 // While the question is open the work clock stands where the person left it.
-                double elapsed = Math.Max(0, m.Elapsed - (idle && !idlePaused ? idleSeconds : 0));
-                double done = m.TodayCounted + (on ? elapsed : 0);
+                double elapsed = WorkedNow(m);
+                double done = Done(m);
                 todayDone = done;
                 var seconds = new Dictionary<long, double>();
                 foreach (var row in m.ByTask ?? new List<Dictionary<string, object>>())
@@ -932,6 +1031,10 @@ namespace GoodErpTimer
                 }
 
                 ShowRunningTask();
+                if (page == "activity" && dayAsked == null && (DateTime.UtcNow - dayAskedAt).TotalSeconds >= 60)
+                {
+                    AskDay(null);
+                }
                 if (page == "tasks")
                 {
                     ShowTodayTasks(m.ByTask ?? new List<Dictionary<string, object>>(), on && runningTaskId == 0 ? m.Elapsed : 0);
@@ -1001,221 +1104,170 @@ namespace GoodErpTimer
             return new Path { Data = geometry };
         }
 
-        // ================================================================== reports
+        // ================================================================== activity (decision 13-13)
 
-        private void AskWeek()
+        private void AskDay(string date)
         {
-            El<Button>("NextWeek").IsEnabled = weekOffset < 0;
-            if (WantsWeek != null)
+            dayAsked = date;
+            dayAskedAt = DateTime.UtcNow;
+            if (WantsDay != null)
             {
-                WantsWeek(weekOffset);
+                WantsDay(date);
             }
         }
 
-        public void SetWeek(Dictionary<string, object> data)
+        /// <summary>The day that was asked for. An answer for a day already left is dropped.</summary>
+        public void SetDay(string asked, Dictionary<string, object> data)
         {
-            if (data == null || (int)Json.Num(data, "offset", 0) != weekOffset)
+            if (data == null || asked != dayAsked)
             {
                 return;
             }
-            week = data;
-            El<TextBlock>("WeekError").Visibility = Visibility.Collapsed;
-            DrawWeek();
+            var date = Json.Obj(data, "date");
+            if (Json.Str(date, "value") != Json.Str(Json.Obj(day, "date"), "value"))
+            {
+                activityPage = 0;
+            }
+            day = data;
+            El<TextBlock>("DayError").Visibility = Visibility.Collapsed;
+
+            string value = Json.Str(date, "value");
+            string today = Json.Str(date, "today");
+            DateTime shown;
+            El<TextBlock>("DayLabel").Text = value == today ? "Today"
+                : DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out shown) ? shown.ToString("dddd d MMM", CultureInfo.InvariantCulture) : value;
+            El<Button>("NextDay").IsEnabled = string.CompareOrdinal(value, today) < 0;
+
+            var summary = Json.Obj(day, "summary");
+            var totals = El<UniformGrid>("DayTotals");
+            totals.Children.Clear();
+            AddTotal(totals, "Work", Json.Num(summary, "tracked_seconds", 0), "Primary");
+            AddTotal(totals, "Active", Json.Num(summary, "active_minutes", 0) * 60, "Text");
+            AddTotal(totals, "Video", Json.Num(summary, "media_minutes", 0) * 60, "Text");
+            AddTotal(totals, "Calls", Json.Num(summary, "call_minutes", 0) * 60, "Text");
+            AddTotal(totals, "Idle", Json.Num(summary, "idle_minutes", 0) * 60, "Text");
+            DrawRows();
         }
 
-        public void WeekFailed(string message)
+        public void DayFailed(string message)
         {
-            ShowError(El<TextBlock>("WeekError"), message);
+            ShowError(El<TextBlock>("DayError"), message);
         }
 
-        private void DrawWeek()
+        private static void AddTotal(UniformGrid into, string name, double seconds, string colour)
         {
-            DateTime start;
-            DateTime end;
-            if (!DateTime.TryParseExact(Json.Str(week, "start"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out start)
-                || !DateTime.TryParseExact(Json.Str(week, "end"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out end))
-            {
-                return;
-            }
-            El<TextBlock>("WeekLabel").Text = Look.WeekLabel(start, end);
-            El<Button>("NextWeek").IsEnabled = weekOffset < 0;
+            var box = new StackPanel();
+            var value = Text(Hm(seconds), 18, FontWeights.Bold, colour);
+            value.HorizontalAlignment = HorizontalAlignment.Center;
+            var label = Text(name, 12, FontWeights.Normal, "Muted");
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            box.Children.Add(value);
+            box.Children.Add(label);
+            into.Children.Add(box);
+        }
 
-            double total = Json.Num(week, "total_seconds", 0);
-            var projects = Json.List(week, "projects");
-            // In the chart a colour is the project's rank this week, so no two share one (up to six).
-            var rank = new Dictionary<string, int>(StringComparer.CurrentCultureIgnoreCase);
-            foreach (var p in projects)
-            {
-                string key = Json.Str(p, "name") ?? "";
-                if (!rank.ContainsKey(key))
-                {
-                    rank[key] = rank.Count;
-                }
-            }
-            Func<string, int> shade = delegate(string name)
-            {
-                int index;
-                return rank.TryGetValue(name ?? "", out index) ? index : rank.Count;
-            };
-            var days = Json.List(week, "days");
-            El<TextBlock>("WeekTotal").Text = Hm(total);
+        private void ShowActivity(string kind)
+        {
+            activityKind = kind;
+            activityPage = 0;
+            DrawRows();
+        }
 
-            if (projects.Count > 0)
+        /// <summary>The programs, or the websites: a name, its time, and a delete button. What was deleted stays as time without a name.</summary>
+        private void DrawRows()
+        {
+            var panel = El<StackPanel>("DayRows");
+            panel.Children.Clear();
+            bool programs = activityKind == "program";
+            var list = Json.List(day, programs ? "programs" : "sites");
+            var gone = Json.Obj(Json.Obj(day, "deleted"), programs ? "programs" : "sites");
+            int deleted = (int)Json.Num(gone, "count", 0);
+            if (deleted > 0)
             {
-                string top = Json.Str(projects[0], "name");
-                El<StackPanel>("TopProjectBox").Visibility = Visibility.Visible;
-                El<Border>("TopDot").Background = Theme.Bright(shade(top));
-                El<TextBlock>("TopName").Text = top ?? GeneralWork;
-                El<TextBlock>("TopHours").Text = Hm(Json.Num(projects[0], "seconds", 0));
-            }
-            else
-            {
-                El<StackPanel>("TopProjectBox").Visibility = Visibility.Collapsed;
+                list = list.ToList();
+                list.Add(new Dictionary<string, object> { { "deleted", deleted > 1 ? "Deleted (" + deleted + ")" : "Deleted" }, { "seconds", Json.Num(gone, "seconds", 0) } });
             }
 
-            // ---- the bars, Monday to Sunday
-            double longest = days.Count == 0 ? 0 : days.Max(d => Json.Num(d, "seconds", 0));
-            int[] axis = Look.Axis(longest);
-            int ticks = axis[0] / axis[1];
-            double axisSeconds = axis[0] * 3600.0;
+            int pages = Math.Max(1, (list.Count + RowsPerPage - 1) / RowsPerPage);
+            activityPage = Math.Max(0, Math.Min(pages - 1, activityPage));
+            El<Grid>("DayPager").Visibility = pages > 1 ? Visibility.Visible : Visibility.Hidden;
+            El<TextBlock>("PagerText").Text = (activityPage + 1) + " / " + pages;
+            El<Button>("PagerBack").IsEnabled = activityPage > 0;
+            El<Button>("PagerOn").IsEnabled = activityPage < pages - 1;
 
-            var lines = El<UniformGrid>("GridLines");
-            lines.Children.Clear();
-            lines.Columns = ticks;
-            for (int i = 0; i < ticks; i++)
+            if (day != null && list.Count == 0)
             {
-                lines.Children.Add(new Border { BorderBrush = Theme.Get("Line"), BorderThickness = new Thickness(1, 0, i == ticks - 1 ? 1 : 0, 0) });
-            }
-
-            var axisRow = El<Grid>("AxisRow");
-            axisRow.Children.Clear();
-            axisRow.ColumnDefinitions.Clear();
-            for (int i = 0; i < ticks; i++)
-            {
-                axisRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                var label = Text((i * axis[1]) + "h", 11, FontWeights.Normal, "Muted");
-                label.Margin = new Thickness(-6, 0, 0, 0);
-                Grid.SetColumn(label, i);
-                axisRow.Children.Add(label);
-            }
-            var last = Text(axis[0] + "h", 11, FontWeights.Normal, "Muted");
-            last.HorizontalAlignment = HorizontalAlignment.Right;
-            last.Margin = new Thickness(0, 0, -6, 0);
-            Grid.SetColumn(last, ticks - 1);
-            axisRow.Children.Add(last);
-
-            var bars = El<StackPanel>("Bars");
-            bars.Children.Clear();
-            string today = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            for (int i = 0; i < days.Count; i++)
-            {
-                var day = days[i];
-                double seconds = Json.Num(day, "seconds", 0);
-                bool isToday = Json.Str(day, "date") == today;
-                var row = new Grid { Height = 15, Margin = new Thickness(0, 3, 0, 3) };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                var letter = Text("MTWTFSS".Substring(i % 7, 1), 12, isToday ? FontWeights.Bold : FontWeights.Normal, isToday ? "Primary" : "Muted");
-                letter.VerticalAlignment = VerticalAlignment.Center;
-                row.Children.Add(letter);
-
-                if (seconds > 0)
-                {
-                    var area = new Grid();
-                    area.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(seconds, GridUnitType.Star) });
-                    if (axisSeconds > seconds)
-                    {
-                        area.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(axisSeconds - seconds, GridUnitType.Star) });
-                    }
-                    var fill = new Grid();
-                    var tip = new List<string>();
-                    foreach (var p in Json.List(day, "projects"))
-                    {
-                        double s = Json.Num(p, "seconds", 0);
-                        string name = Json.Str(p, "name");
-                        fill.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1, s), GridUnitType.Star) });
-                        var segment = new Rectangle { Fill = Theme.Bright(shade(name)) };
-                        Grid.SetColumn(segment, fill.ColumnDefinitions.Count - 1);
-                        fill.Children.Add(segment);
-                        tip.Add((name ?? GeneralWork) + "  " + Hm(s));
-                    }
-                    fill.SizeChanged += delegate(object s, SizeChangedEventArgs e)
-                    {
-                        double radius = Math.Min(e.NewSize.Height / 2, e.NewSize.Width / 2);
-                        ((Grid)s).Clip = new RectangleGeometry(new Rect(0, 0, e.NewSize.Width, e.NewSize.Height), radius, radius);
-                    };
-                    fill.ToolTip = start.AddDays(i).ToString("dddd d MMM", CultureInfo.InvariantCulture) + " — " + Hm(seconds) + "\n" + string.Join("\n", tip);
-                    area.Children.Add(fill);
-                    Grid.SetColumn(area, 1);
-                    row.Children.Add(area);
-                }
-                bars.Children.Add(row);
-            }
-
-            // ---- the half ring, by project
-            var donut = El<Canvas>("Donut");
-            donut.Children.Clear();
-            const double cx = 62, cy = 62, radius2 = 50, thick = 17;
-            var bed = Arc(cx, cy, radius2, 180, 180);
-            bed.Stroke = Theme.Get("Card2");
-            bed.StrokeThickness = thick;
-            donut.Children.Add(bed);
-            double angle = 180;
-            double gap = projects.Count > 1 ? 1.2 : 0;
-            foreach (var p in projects)
-            {
-                double share = total <= 0 ? 0 : Json.Num(p, "seconds", 0) / total;
-                double sweep = 180 * share;
-                if (sweep - gap > 0.3)
-                {
-                    var piece = Arc(cx, cy, radius2, angle, sweep - gap);
-                    piece.Stroke = Theme.Bright(shade(Json.Str(p, "name")));
-                    piece.StrokeThickness = thick;
-                    donut.Children.Add(piece);
-                }
-                angle += sweep;
-            }
-            El<TextBlock>("DonutTotal").Text = Hm(total);
-
-            var legend = El<StackPanel>("Legend");
-            legend.Children.Clear();
-            if (projects.Count == 0)
-            {
-                var none = Text("No hours in this week yet.", 12.5, FontWeights.Normal, "Muted");
+                var none = Text(programs ? "No programs" : "No websites", 13, FontWeights.Normal, "Muted");
                 none.HorizontalAlignment = HorizontalAlignment.Center;
-                legend.Children.Add(none);
+                none.Margin = new Thickness(0, 100, 0, 0);
+                panel.Children.Add(none);
             }
-            // Five rows fit beside the ring; with more projects the last row is the rest of them.
-            var rows = projects.Count <= LegendRows ? projects : projects.Take(LegendRows - 1).ToList();
-            if (projects.Count > LegendRows)
+            double longest = list.Count == 0 ? 0 : list.Max(r => Json.Num(r, "seconds", 0));
+            foreach (var row in list.Skip(activityPage * RowsPerPage).Take(RowsPerPage))
             {
-                var rest = projects.Skip(LegendRows - 1).ToList();
-                rows.Add(new Dictionary<string, object> { { "name", rest.Count + " more projects" }, { "seconds", rest.Sum(p => Json.Num(p, "seconds", 0)) }, { "rest", true } });
+                panel.Children.Add(ActivityRow(row, programs, longest));
             }
-            foreach (var p in rows)
+        }
+
+        private Grid ActivityRow(Dictionary<string, object> row, bool programs, double longest)
+        {
+            string gone = Json.Str(row, "deleted");
+            string site = Json.Str(row, "kind");
+            string name = gone ?? (programs ? Json.Str(row, "program")
+                : site == "other_app" ? "Outside Chrome"
+                : site == "browser_internal" ? "Browser pages"
+                : site == "private" ? "Private window"
+                : Json.Str(row, "host"));
+            double seconds = Json.Num(row, "seconds", 0);
+
+            var grid = new Grid { Height = 30, ToolTip = name };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+
+            // Its length against the longest one, behind the name.
+            var bar = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1, seconds), GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, longest - seconds), GridUnitType.Star) });
+            bar.Children.Add(new Border { CornerRadius = new CornerRadius(6), Background = Theme.Get(gone == null ? "PrimarySoft" : "Card2") });
+            grid.Children.Add(bar);
+
+            var label = Text(name, 13, FontWeights.Normal, gone == null ? "Text" : "Muted");
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
+            label.Margin = new Thickness(9, 0, 6, 0);
+            grid.Children.Add(label);
+
+            var time = Text(Hm(seconds), 13, FontWeights.SemiBold, gone == null ? "Text" : "Muted");
+            time.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(time, 1);
+            grid.Children.Add(time);
+
+            if (gone == null && (programs || site == "site"))
             {
-                string name = Json.Str(p, "name");
-                double s = Json.Num(p, "seconds", 0);
-                var row = new Grid { Margin = new Thickness(0, 1, 0, 1), ToolTip = name ?? GeneralWork };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
-                row.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Background = p.ContainsKey("rest") ? Theme.Get("Muted") : Theme.Bright(shade(name)) });
-                var label = Text(name ?? GeneralWork, 12.5, FontWeights.Normal, "Text");
-                label.TextTrimming = TextTrimming.CharacterEllipsis;
-                Grid.SetColumn(label, 1);
-                row.Children.Add(label);
-                label.Margin = new Thickness(0, 0, 8, 0);
-                var hours = Text(Hm(s), 12.5, FontWeights.SemiBold, "Text");
-                Grid.SetColumn(hours, 2);
-                row.Children.Add(hours);
-                var pct = Text(Look.Percent(s, total) + "%", 12, FontWeights.Normal, "Muted");
-                pct.HorizontalAlignment = HorizontalAlignment.Right;
-                Grid.SetColumn(pct, 3);
-                row.Children.Add(pct);
-                legend.Children.Add(row);
+                var delete = new Button { Style = (Style)window.FindResource("IconButton"), Width = 28, Height = 28, FontSize = 12.5, Content = "\uE74D", Foreground = Theme.Get("Muted"), HorizontalAlignment = HorizontalAlignment.Right };
+                System.Windows.Automation.AutomationProperties.SetName(delete, "Delete " + name);
+                delete.Click += delegate { AskDelete(programs ? "program" : "site", name); };
+                Grid.SetColumn(delete, 2);
+                grid.Children.Add(delete);
             }
+            return grid;
+        }
+
+        private void AskDelete(string kind, string name)
+        {
+            string date = Json.Str(Json.Obj(day, "date"), "value");
+            var answer = MessageBox.Show(window, "Delete " + name + "?\n\nIts name is removed from this day for good. Your work time stays the same. Your administrator sees that something was deleted, not what it was.",
+                "goodERP Timer", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+            if (answer == MessageBoxResult.OK && DeleteActivity != null)
+            {
+                DeleteActivity(date, kind, name);
+            }
+        }
+
+        /// <summary>The day shown now, for the answer to a delete.</summary>
+        public string DayAsked
+        {
+            get { return dayAsked; }
         }
 
         // ================================================================== questions (decision 13-03)
@@ -1407,7 +1459,7 @@ namespace GoodErpTimer
             {
                 if (e.Key == System.Windows.Input.Key.Escape) dialog.Close();
             };
-            if (window.IsVisible)
+            if (IsOpen)
             {
                 dialog.Owner = window;
             }

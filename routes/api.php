@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\ActivityController;
 use App\Http\Controllers\Api\ExtensionPairingController;
 use App\Http\Controllers\Api\HeartbeatController;
 use App\Http\Controllers\Api\IdleDecisionController;
@@ -52,6 +53,13 @@ Route::middleware(['auth:sanctum', 'remote-timer'])->group(function (): void {
     Route::post('/timer/heartbeat', HeartbeatController::class)
         ->middleware('abilities:timer:heartbeat')
         ->name('api.timer.heartbeat');
+    // The Windows app's Activity tab, and deleting a program or website from it (decision 13-13).
+    Route::get('/timer/activity', [ActivityController::class, 'show'])
+        ->middleware('abilities:timer:track')
+        ->name('api.timer.activity');
+    Route::post('/timer/activity/delete', [ActivityController::class, 'destroy'])
+        ->middleware(['abilities:timer:track', 'throttle:60,1'])
+        ->name('api.timer.activity.delete');
     // The Windows app's screenshots (decision 13-11): the person is told first, then about three an hour.
     Route::post('/timer/screenshots/notice', [ScreenshotController::class, 'notice'])
         ->middleware('abilities:timer:track')

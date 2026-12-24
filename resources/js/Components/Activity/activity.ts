@@ -99,6 +99,13 @@ export interface ActivityScreenshots {
     items: ActivityScreenshot[];
 }
 
+/** Decision 13-13: what the person deleted from the day: how many and how long, never which. */
+export interface ActivityDeleted {
+    count: number;
+    seconds: number;
+    share: number;
+}
+
 export interface ActivityDayPayload {
     date: TimeDateNav;
     employee: { id: number; name: string };
@@ -110,6 +117,7 @@ export interface ActivityDayPayload {
     /** The Windows timer app's programs; empty for anybody who does not run it. */
     programs: ActivityProgram[];
     programs_hidden: { count: number; seconds: number };
+    deleted: { programs: ActivityDeleted; sites: ActivityDeleted };
     /** Polish 031: the month around this day, tracked seconds per date. */
     month: { label: string; previous: string; next: string; days: { date: string; seconds: number }[] };
     legend: ActivityLegendItem[];

@@ -31,6 +31,9 @@ class PruneActivity extends Command
         // December 2026 issue list, phase 4: the Windows app's programs keep the same retention.
         $programs = $this->prune('activity_programs', $cutoff);
 
+        // Decision 13-13: and the note that something was deleted from a day goes with that day.
+        DB::table('activity_deletions')->where('work_date', '<', $cutoff->toDateString())->delete();
+
         // Decision 13-11: screenshots go after 30 days, whatever the setting above says.
         $pictures = $screenshots->prune();
 

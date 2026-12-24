@@ -124,7 +124,7 @@
         </Setter>
     </Style>
 
-    <!-- A filled circle: the week arrows -->
+    <!-- A filled circle: the day arrows -->
     <Style x:Key="CircleButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
         <Setter Property="Width" Value="44" />
         <Setter Property="Height" Value="44" />
@@ -208,7 +208,7 @@
         </Setter>
     </Style>
 
-    <!-- The three tabs: Timer, Tasks, Reports -->
+    <!-- The three tabs: Timer, Tasks, Activity -->
     <Style x:Key="TabPill" TargetType="RadioButton">
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Foreground" Value="{DynamicResource Text}" />

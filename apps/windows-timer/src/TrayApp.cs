@@ -128,7 +128,16 @@ namespace GoodErpTimer
             view.Connect = Connect;
             view.Start = StartTask;
             view.WantsTasks = delegate { var t = LoadTasks(false); };
-            view.WantsWeek = delegate(int offset) { var t = LoadWeek(offset); };
+            view.WantsDay = delegate(string date) { var t = LoadDay(date); };
+            view.DeleteActivity = delegate(string date, string kind, string name) { var t = DeleteActivity(date, kind, name); };
+            view.Opened = delegate
+            {
+                Render();
+                if (store.Paired)
+                {
+                    var t = LoadTasks(false);
+                }
+            };
             view.TakeBreak = delegate(string reason, string note) { var t = Act("/api/timer/pause", reason, note); };
             view.Resume = delegate { var t = Act("/api/timer/resume"); };
             view.EndDay = delegate { var t = Act("/api/timer/stop"); };
@@ -168,9 +177,27 @@ namespace GoodErpTimer
 
         private void Render()
         {
+            view.Render(Model());
+        }
+
+        /// <summary>The window, or only its taskbar button while it is not open.</summary>
+        private void Refresh()
+        {
+            if (view.IsOpen)
+            {
+                Render();
+            }
+            else
+            {
+                view.ShowTaskbar(Model());
+            }
+        }
+
+        private ViewModel Model()
+        {
             var running = Running();
             var today = Json.Obj(state, "today");
-            view.Render(new ViewModel
+            return new ViewModel
             {
                 Paired = store.Paired,
                 User = store.UserName,
@@ -196,7 +223,7 @@ namespace GoodErpTimer
                 TodayBreaks = Json.Num(today, "break_seconds", 0),
                 WaitingSeconds = Json.Num(state, "waiting_seconds", 0),
                 Autostart = Store.StartsWithWindows,
-            });
+            };
         }
 
         /// <summary>How long the break going on now has lasted, by the server's clock.</summary>
@@ -232,13 +259,27 @@ namespace GoodErpTimer
             return null;
         }
 
-        private int? weekAsked;
-
-        /// <summary>The Reports tab's week (GET /api/timer/week): the person's own counted hours.</summary>
-        private async Task LoadWeek(int offset)
+        /// <summary>The Activity tab's day (docs/extension-api.md §11): the person's own. Null is today.</summary>
+        private async Task LoadDay(string date)
         {
-            weekAsked = offset;
-            ApiResult res = await api.Send(store.Server, store.Token, "GET", "/api/timer/week?offset=" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture), null);
+            ShowDay(date, await api.Send(store.Server, store.Token, "GET", "/api/timer/activity" + (date == null ? "" : "?date=" + Uri.EscapeDataString(date)), null),
+                "The day could not be loaded.");
+        }
+
+        /// <summary>Delete one program or website from the person's own day (decision 13-13). The answer is the day without it.</summary>
+        private async Task DeleteActivity(string date, string kind, string name)
+        {
+            string asked = view.DayAsked;
+            ShowDay(asked, await api.Send(store.Server, store.Token, "POST", "/api/timer/activity/delete", new Dictionary<string, object>
+            {
+                { "date", date },
+                { "kind", kind },
+                { "name", name },
+            }), "It could not be deleted.");
+        }
+
+        private void ShowDay(string asked, ApiResult res, string problem)
+        {
             online = !res.Offline;
             if (res.Status == 401)
             {
@@ -247,12 +288,12 @@ namespace GoodErpTimer
             }
             if (res.Ok)
             {
-                view.SetWeek(Json.Obj(res.Data, "week"));
+                view.SetDay(asked, Json.Obj(res.Data, "activity"));
+                return;
             }
-            else
-            {
-                view.WeekFailed(res.Offline ? "goodERP could not be reached. The week shows again when you are back online." : "The week could not be loaded.");
-            }
+            view.DayFailed(res.Offline ? "goodERP could not be reached."
+                : res.Status == 404 ? "goodERP on the server needs its update first."
+                : problem);
         }
 
         private async Task LoadTasks(bool force)
@@ -449,10 +490,7 @@ namespace GoodErpTimer
 
         private void UpdateTray()
         {
-            if (view.IsVisible)
-            {
-                Render();
-            }
+            Refresh();
             string s = EntryState();
             tray.Icon = s == "running" ? iconRunning : s == "paused" ? iconPaused : iconIdle;
             tray.Text = StatusLine(63);
@@ -511,10 +549,7 @@ namespace GoodErpTimer
                 tray.Text = StatusLine(63);
             }
 
-            if (view.IsVisible)
-            {
-                Render();
-            }
+            Refresh();
         }
 
         private void Measure(DateTime now)
@@ -792,10 +827,6 @@ namespace GoodErpTimer
             }
             lastExemptUtc = DateTime.UtcNow;
             AdoptState(res.Ok ? res.Data : Json.Obj(res.Data, "state"));
-            if (res.Ok && path == "/api/timer/stop" && weekAsked.HasValue)
-            {
-                var w = LoadWeek(weekAsked.Value);
-            }
             if (res.Offline)
             {
                 Balloon("goodERP Timer", "goodERP could not be reached. Try again in a moment.");

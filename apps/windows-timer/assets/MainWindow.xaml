@@ -1,10 +1,11 @@
 <!--
     goodERP Timer — the main window (December 2026, the owner's reference design). Opened from the
-    tray icon; closing it hides it to the tray. Three tabs once connected:
+    tray icon or the taskbar; closing it leaves the time on the taskbar while a timer runs, and hides it to the
+    tray otherwise. Three tabs once connected:
       Timer   — today's ring (time against the daily target), Break / End day, the task being timed, Add time
       Tasks   — a project and a task to start, and today's time on each task
-      Reports — "Tracker hours": the week's hours per day and per project
-    Every named element is wired up in Ui.cs (MainView); the ring, bars and task pills are drawn there.
+      Activity — one day: its totals, and the programs and websites with a delete button each
+    Every named element is wired up in Ui.cs (MainView); the ring, the task pills and the activity rows are drawn there.
 -->
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -29,7 +30,7 @@
         <UniformGrid x:Name="Tabs" Columns="3" Margin="0,0,0,16">
             <RadioButton x:Name="TabTimer" Style="{StaticResource TabPill}" GroupName="Page" Content="Timer" IsChecked="True" Margin="0,0,5,0" />
             <RadioButton x:Name="TabTasks" Style="{StaticResource TabPill}" GroupName="Page" Content="Tasks" Margin="5,0,5,0" />
-            <RadioButton x:Name="TabWeek" Style="{StaticResource TabPill}" GroupName="Page" Content="Reports" Margin="5,0,0,0" />
+            <RadioButton x:Name="TabActivity" Style="{StaticResource TabPill}" GroupName="Page" Content="Activity" Margin="5,0,0,0" />
         </UniformGrid>
 
         <!-- ============================================================ Connect -->
@@ -148,60 +149,38 @@
             </Border>
         </StackPanel>
 
-        <!-- ============================================================ Reports: fits without scrolling -->
-        <StackPanel x:Name="WeekPage" Visibility="Collapsed">
+        <!-- ============================================================ Activity: fits without scrolling -->
+        <StackPanel x:Name="ActivityPage" Visibility="Collapsed">
             <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button x:Name="PrevWeek" Style="{StaticResource CircleButton}" Width="38" Height="38" Content="&#xE76B;" AutomationProperties.Name="Previous week" />
+                <Button x:Name="PrevDay" Style="{StaticResource CircleButton}" Width="38" Height="38" Content="&#xE76B;" AutomationProperties.Name="Previous day" />
                 <Border Grid.Column="1" Margin="8,0" CornerRadius="19" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
-                    <TextBlock x:Name="WeekLabel" Text="This week" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    <TextBlock x:Name="DayLabel" Text="Today" HorizontalAlignment="Center" VerticalAlignment="Center"
                                FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Text}" />
                 </Border>
-                <Button x:Name="NextWeek" Grid.Column="2" Style="{StaticResource CircleButton}" Width="38" Height="38" Content="&#xE76C;" AutomationProperties.Name="Next week" />
+                <Button x:Name="NextDay" Grid.Column="2" Style="{StaticResource CircleButton}" Width="38" Height="38" Content="&#xE76C;" AutomationProperties.Name="Next day" />
             </Grid>
-            <TextBlock x:Name="WeekError" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="4,0,4,10" Visibility="Collapsed" />
+            <TextBlock x:Name="DayError" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="4,0,4,10" Visibility="Collapsed" />
 
-            <Border Style="{StaticResource CardStyle}" Padding="16,12" Margin="0,0,0,12">
-                <StackPanel>
-                    <Grid Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="Tracker hours" FontSize="13" Foreground="{DynamicResource Text}" />
-                            <TextBlock x:Name="WeekTotal" Text="0:00" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource Text}" />
-                        </StackPanel>
-                        <StackPanel x:Name="TopProjectBox" HorizontalAlignment="Right">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Border x:Name="TopDot" Width="10" Height="10" CornerRadius="3" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                <TextBlock x:Name="TopName" Text="" FontSize="13" Foreground="{DynamicResource Text}" MaxWidth="170" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <TextBlock x:Name="TopHours" Text="" HorizontalAlignment="Right" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource Text}" />
-                        </StackPanel>
-                    </Grid>
-                    <Grid>
-                        <UniformGrid x:Name="GridLines" Rows="1" Margin="24,0,0,0" />
-                        <StackPanel x:Name="Bars" />
-                    </Grid>
-                    <Grid x:Name="AxisRow" Margin="24,4,0,0" />
-                </StackPanel>
+            <Border Style="{StaticResource CardStyle}" Padding="10,10" Margin="0,0,0,12">
+                <UniformGrid x:Name="DayTotals" Rows="1" />
             </Border>
 
-            <Border Style="{StaticResource CardStyle}" Padding="16,12" Margin="0">
+            <Border Style="{StaticResource CardStyle}" Padding="12,12,8,8" Margin="0">
                 <StackPanel>
-                    <TextBlock Text="Grouped by project" FontSize="13" Foreground="{DynamicResource Text}" Margin="0,0,0,8" />
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid Width="124" Height="72" VerticalAlignment="Center">
-                            <Canvas x:Name="Donut" Width="124" Height="72" />
-                            <TextBlock x:Name="DonutTotal" Text="0:00" VerticalAlignment="Bottom" HorizontalAlignment="Center"
-                                       FontFamily="{StaticResource Display}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource Text}" />
-                        </Grid>
-                        <StackPanel x:Name="Legend" Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" MinHeight="96" />
+                    <UniformGrid Columns="2" Margin="0,0,4,8">
+                        <RadioButton x:Name="ShowPrograms" Style="{StaticResource TabPill}" GroupName="ActivityKind" Content="Programs" Height="32" FontSize="13" IsChecked="True" Margin="0,0,4,0" />
+                        <RadioButton x:Name="ShowSites" Style="{StaticResource TabPill}" GroupName="ActivityKind" Content="Websites" Height="32" FontSize="13" Margin="4,0,0,0" />
+                    </UniformGrid>
+                    <StackPanel x:Name="DayRows" MinHeight="240" />
+                    <Grid x:Name="DayPager" Height="26" Margin="0,2,4,0" Visibility="Hidden">
+                        <Button x:Name="PagerBack" Style="{StaticResource IconButton}" Width="26" Height="26" FontSize="11" Content="&#xE76B;" HorizontalAlignment="Left" AutomationProperties.Name="Previous page" />
+                        <TextBlock x:Name="PagerText" Text="" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" />
+                        <Button x:Name="PagerOn" Style="{StaticResource IconButton}" Width="26" Height="26" FontSize="11" Content="&#xE76C;" HorizontalAlignment="Right" AutomationProperties.Name="Next page" />
                     </Grid>
                 </StackPanel>
             </Border>
