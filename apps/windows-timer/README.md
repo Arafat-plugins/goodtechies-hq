@@ -39,6 +39,7 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
   and in INSTALL.md). One fixed size on every tab; who is signed in is in the title bar ("Tapu — goodERP
   Timer", with "(offline)" when it is). Tasks also lists today's time per task. Activity is one day (totals, programs, websites),
   eight rows a page so it never scrolls; each program or website has a delete button (decision 13-13).
+- **The version** is at the top of the window and in the file's details; `Api.Version` is the one place it is set.
 - **On the taskbar (1.6.0):** while a timer runs the window stays there; closing it minimises it (`MainView.Park`). The
   title is "1:24 · task — person", the big icon is the time, and hovering shows a card with the time and the task
   (`src/TaskbarTime.cs`). With nothing running, closing hides it to the tray.

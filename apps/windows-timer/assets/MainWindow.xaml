@@ -18,10 +18,11 @@
     <ScrollViewer x:Name="Scroller" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="22,14,22,18">
 
-        <!-- The tab's name and the ••• menu; who is signed in is in the title bar. -->
+        <!-- The tab's name, the version and the ••• menu; who is signed in is in the title bar. -->
         <Grid Margin="0,0,0,12">
             <TextBlock x:Name="PageTitle" Text="Timer" FontFamily="{StaticResource Display}" FontSize="26" FontWeight="Bold"
                        Foreground="{DynamicResource Text}" VerticalAlignment="Center" />
+            <TextBlock x:Name="VersionText" Text="" FontSize="12" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,2,38,0" />
             <Button x:Name="MoreButton" Style="{StaticResource IconButton}" Content="&#xE712;" Margin="0,0,-6,0" HorizontalAlignment="Right"
                     ToolTip="More" AutomationProperties.Name="More options" />
         </Grid>

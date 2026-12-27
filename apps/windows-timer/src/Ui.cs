@@ -252,6 +252,7 @@ namespace GoodErpTimer
         {
             window = Theme.Load("MainWindow.xaml");
             window.Height = Math.Min(window.Height, SystemParameters.WorkArea.Height - 24);
+            El<TextBlock>("VersionText").Text = "v" + Api.Version;
 
             window.StateChanged += delegate
             {

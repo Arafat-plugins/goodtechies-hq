@@ -6,8 +6,15 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+
+[assembly: AssemblyTitle("goodERP Timer")]
+[assembly: AssemblyProduct("goodERP Timer")]
+[assembly: AssemblyVersion(GoodErpTimer.Api.Version)]
+[assembly: AssemblyFileVersion(GoodErpTimer.Api.Version)]
+[assembly: AssemblyInformationalVersion(GoodErpTimer.Api.Version)]
 
 namespace GoodErpTimer
 {
@@ -25,7 +32,8 @@ namespace GoodErpTimer
 
     internal sealed class Api
     {
-        public const string Version = "1.6.0";
+        /// <summary>One number for the window, the file's details and the server. Raise it with every build given to staff.</summary>
+        public const string Version = "1.6.1";
 
         private readonly HttpClient http;
 

@@ -1782,6 +1782,8 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
 - Tried for real on this PC: taskbar title and hover card, closing, break, the server's idle pause, End day, delete and
   Cancel; on the website as the person, as Admin and at phone width.
 - Not seen for real: the time drawn on a **large** taskbar icon (this PC uses small buttons, which show the text instead).
+- 1.6.1 (27 Dec): the client asked to see the version. "v1.6.1" is at the top of every tab and in the file's details
+  (right-click → Properties → Details), both from `Api.Version`. Raise it with every build given to staff.
 - Deploy the server first, then give remote staff the new `goodERP-Timer.exe`: against an older server the Activity tab
   says the server needs its update.
 

@@ -19,6 +19,7 @@
    - **End day** when you finish.
    A green dot on the tray icon means working, amber means on a break. While the timer runs its time stays on
    the Windows taskbar, also when you close the window; point at it to see the task. **Activity** shows your day.
+   The version (for example v1.6.1) is at the top right of the window.
 
 The app, the website and the Chrome extension are **one timer**: start it in any of them.
 
