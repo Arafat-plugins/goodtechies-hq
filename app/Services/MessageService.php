@@ -15,6 +15,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Support\AttachmentKind;
 use App\Support\AuditEvent;
+use App\Support\ConversationType;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
@@ -162,6 +163,8 @@ class MessageService
                 'body' => null,
                 'deleted_at' => now(),
                 'deleted_by' => $actor->getKey(),
+                'pinned_at' => null,
+                'pinned_by' => null,
             ])->save();
 
             // Polish 044: a deleted message is never the pinned one — the banner goes with it.
@@ -177,8 +180,8 @@ class MessageService
     }
 
     /**
-     * Polish 044: make this message its conversation's one pinned message (replacing any other
-     * pin), or take the pin off. Authorization is MessagePolicy::pin, asked by the caller.
+     * Pin a message or take the pin off. In the announcements channel it is the one pinned
+     * message, replacing any other (polish 044); in a task several comments can be pinned (13-14). Authorization is MessagePolicy::pin, asked by the caller.
      * Audited; the conversation's doorbell rings so the banner and the thread follow at once.
      */
     public function pin(User $actor, Message $message, bool $pinned): Message
@@ -186,6 +189,10 @@ class MessageService
         return DB::transaction(function () use ($actor, $message, $pinned): Message {
             /** @var Conversation $conversation */
             $conversation = Conversation::query()->whereKey($message->conversation_id)->lockForUpdate()->firstOrFail();
+
+            if ($conversation->type === ConversationType::Task) {
+                return $this->pinComment($actor, $conversation, $message, $pinned);
+            }
 
             $isPinned = (int) $conversation->pinned_message_id === (int) $message->getKey();
 
@@ -211,6 +218,36 @@ class MessageService
 
             return $message->setRelation('conversation', $conversation);
         });
+    }
+
+    /** A task's comment (decision 13-14): the pin is on the message, so others stay pinned. */
+    private function pinComment(User $actor, Conversation $conversation, Message $message, bool $pinned): Message
+    {
+        // Read again under the conversation's lock: somebody may have pinned or deleted it since.
+        $message = Message::query()->whereKey($message->getKey())->firstOrFail();
+
+        if ($message->isDeleted() || $pinned === ($message->pinned_at !== null)) {
+            return $message;
+        }
+
+        // Pinning is not an edit: `updated_at` stays.
+        $message->timestamps = false;
+        $message->forceFill([
+            'pinned_at' => $pinned ? now() : null,
+            'pinned_by' => $pinned ? $actor->getKey() : null,
+        ])->save();
+
+        $this->audit->record(
+            $pinned ? AuditEvent::MessagePinned : AuditEvent::MessageUnpinned,
+            $message,
+            ['pinned' => ! $pinned],
+            ['pinned' => $pinned],
+            $actor,
+        );
+
+        ConversationActivity::dispatch((int) $conversation->getKey(), (int) $message->getKey(), $pinned ? 'pinned' : 'unpinned');
+
+        return $message->setRelation('conversation', $conversation);
     }
 
     /**

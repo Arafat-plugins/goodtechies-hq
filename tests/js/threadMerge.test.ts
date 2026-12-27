@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { mergeThreadMessages } from '../../resources/js/Components/Messages/messages.ts';
-import type { ThreadAttachment, ThreadMessage } from '../../resources/js/Components/Messages/messages.ts';
+import { mergeThreadMessages, withPins } from '../../resources/js/Components/Messages/messages.ts';
+import type { ThreadAttachment, ThreadMessage, ThreadReplyTo } from '../../resources/js/Components/Messages/messages.ts';
 
 const FAR = '2999-01-01T00:00:00Z';
 
@@ -89,4 +89,18 @@ test('a changed row keeps an unchanged attachment object', () => {
     const merged = mergeThreadMessages(current, [message(1, { body: 'edited', attachments: [file(9, 'second')] })]);
 
     assert.equal(merged[0].attachments[0], kept);
+});
+
+test('a pin put on or taken off is drawn', () => {
+    const merged = mergeThreadMessages([message(1), message(2, { is_pinned: true })], [message(1, { is_pinned: true }), message(2)]);
+
+    assert.deepEqual(merged.map((item) => item.is_pinned ?? false), [true, false]);
+});
+
+test('older comments take their pin from the pinned list', () => {
+    const older = [message(1, { is_pinned: true }), message(2), message(3)];
+    const marked = withPins(older, [{ id: 2 } as ThreadReplyTo]);
+
+    assert.deepEqual(marked.map((item) => item.is_pinned ?? false), [false, true, false]);
+    assert.equal(marked[2], older[2]);
 });

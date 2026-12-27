@@ -522,6 +522,27 @@ class ConversationService
     }
 
     /**
+     * A task's pinned comments, the latest pin first (decision 13-14). Every one of them, however
+     * far back it is: the thread itself is only a window. Empty for every other type.
+     *
+     * @return Collection<int, Message>
+     */
+    public function pinnedIn(Conversation $conversation): Collection
+    {
+        if ($conversation->type !== ConversationType::Task) {
+            return new Collection;
+        }
+
+        return $conversation->messages()
+            ->with(['author', 'attachments'])
+            ->whereNotNull('pinned_at')
+            ->whereNull('deleted_at')
+            ->reorder('pinned_at', 'desc')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
      * Is there anything older than the window just fetched? What a *Load earlier* control needs.
      */
     public function hasOlderThan(Conversation $conversation, ?int $oldestId): bool

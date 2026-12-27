@@ -55,6 +55,7 @@ class Message extends Model
         return [
             'edited_at' => 'datetime',
             'deleted_at' => 'datetime',
+            'pinned_at' => 'datetime',
             'reply_to_id' => 'integer',
         ];
     }

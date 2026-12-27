@@ -1790,6 +1790,17 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
 - Deploy the server first, then give remote staff the new `goodERP-Timer-<version>.exe`: against an older server the Activity tab
   says the server needs its update.
 
+### Task comments: pins, 100 attachments, photos from a phone — 27 Dec 2026 ✅ (decision 13-14)
+
+- Pin and unpin in a comment's menu; the pinned ones are above the discussion, a tap goes to the comment.
+- 100 files at once instead of 10. Migration `2026_12_27_0001` only adds two columns, so an ordinary deploy will do.
+- On Android the paperclip offers Photos, Camera and Files. It is on the website, so the installed app gets it too.
+- Tried in Chrome at phone and computer size: 103 photos picked, 100 kept with one message, all 100 sent as one comment;
+  a mix of a text file and photos; pin, unpin, jump and delete as an employee and as the Admin.
+- **Still to try on a real Android phone:** that Photos opens the gallery inside the installed app. In app 1.0.8 the Camera
+  choice opens Android's own list with the camera in it, not the camera directly.
+- Tests: `TaskPinTest` (6, with somebody off the task refused), `PhotoAlbumTest` (+2), page tests 150.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

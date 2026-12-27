@@ -132,7 +132,7 @@ it('sends exactly the documented thread keys', function () {
 
     expect(array_keys($payload))->toEqualCanonicalizing([
         'conversation_id', 'type', 'label', 'messages', 'has_more', 'can_post',
-        'mentionable', 'last_read_at', 'unread_count',
+        'mentionable', 'pinned', 'last_read_at', 'unread_count',
         // 12-79 / 12-81: the DM peer and the group (null for a team channel).
         'peer', 'group',
     ])

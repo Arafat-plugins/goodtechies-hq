@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Concerns;
 
 use App\Http\Resources\MessageResource;
 use App\Models\Conversation;
+use App\Models\Message;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -66,6 +67,11 @@ trait BuildsDiscussionPayload
             'messages' => MessageResource::collection($messages)->toArray($request),
             'has_more' => $this->conversations->hasOlderThan($conversation, $oldest === null ? null : (int) $oldest),
             'can_post' => $user->can('post', $conversation),
+            // A task's pinned comments as one-line quotes (13-14); [] for every other type.
+            'pinned' => $this->conversations->pinnedIn($conversation)
+                ->map(fn (Message $message): array => MessageResource::quote($message))
+                ->values()
+                ->all(),
             'mentionable' => $this->conversations->mentionableIn($conversation)
                 ->reject(fn (User $person): bool => (int) $person->getKey() === (int) $user->getKey())
                 ->map(fn (User $person): array => ['id' => (int) $person->getKey(), 'name' => (string) $person->name])

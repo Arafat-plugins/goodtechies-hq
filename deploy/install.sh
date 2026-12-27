@@ -446,6 +446,7 @@ apt_install "php$PHP_VERSION-fpm" "php$PHP_VERSION-cli" "php$PHP_VERSION-pgsql" 
 cat > "/etc/php/$PHP_VERSION/fpm/conf.d/99-goodtechies-hq.ini" <<'INI'
 upload_max_filesize = 256M
 post_max_size = 260M
+max_file_uploads = 100
 max_execution_time = 300
 max_input_time = 300
 expose_php = Off

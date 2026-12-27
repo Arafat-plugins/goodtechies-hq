@@ -51,9 +51,9 @@ export interface ThreadMessage {
     is_deleted: boolean;
     can_edit: boolean;
     can_delete: boolean;
-    /** Polish 044: the conversation's one pinned message (announcements: the banner). */
+    /** The pinned announcement (polish 044: the banner), or a pinned comment in a task (13-14). */
     is_pinned?: boolean;
-    /** Polish 044: may this viewer pin / unpin it (announcements, an Admin). */
+    /** May this viewer pin / unpin it (an Admin for announcements; everybody on a task). */
     can_pin?: boolean;
     reactions: MessageReaction[];
     /** A DM's tick: did the other person read it? `null` where it does not apply. */
@@ -166,6 +166,8 @@ export interface ThreadPayload {
     last_read_at: string | null;
     unread_count: number;
     messages: ThreadMessage[];
+    /** A task's pinned comments, the latest pin first (13-14). Empty for every other type. */
+    pinned: ThreadReplyTo[];
     /** Is there history older than the window in hand? */
     has_more: boolean;
     /**
@@ -367,6 +369,30 @@ export const MESSAGE_FILE_EXTENSIONS = [
 /** The composer's `accept` attribute. */
 export const MESSAGE_FILE_ACCEPT = MESSAGE_FILE_EXTENSIONS.map((extension) => `.${extension}`).join(',');
 
+/** What a phone's gallery and camera are asked for: anything narrower and Android hides the gallery. */
+export const MESSAGE_PHOTO_ACCEPT = 'image/*';
+
+const PHOTO_EXTENSIONS: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/gif': 'gif',
+    'image/webp': 'webp',
+};
+
+/** A phone's gallery can hand over a photo with no extension ("image:1234"): name it by its type. */
+export function namedPhoto(file: File): File {
+    const extension = PHOTO_EXTENSIONS[file.type];
+
+    if (extension === undefined || messageFileRejection(file) === null) {
+        return file;
+    }
+
+    return new File([file], `${file.name.replace(/[^\w.-]+/g, '-') || 'photo'}.${extension}`, {
+        type: file.type,
+        lastModified: file.lastModified,
+    });
+}
+
 /** Why the server would refuse this file's TYPE, in its words — or null to send it. */
 export function messageFileRejection(file: { name: string }): string | null {
     const extension = file.name.includes('.')
@@ -479,6 +505,7 @@ export function emptyThread(conversationId: number, label = ''): ThreadPayload {
         last_read_at: null,
         unread_count: 0,
         messages: [],
+        pinned: [],
         has_more: false,
         mentionable: [],
         peer: null,
@@ -569,6 +596,8 @@ export function useMentions(body: Ref<string>) {
 export interface MessageSendResult {
     status: number;
     json: unknown;
+    /** Seconds the server asks to wait with a 429. */
+    retryAfter?: number;
 }
 
 /**
@@ -678,7 +707,11 @@ export function messageRequest(
                 json = null;
             }
 
-            resolve({ status: xhr.status, json });
+            resolve(
+                xhr.status === 429
+                    ? { status: 429, json, retryAfter: Number(xhr.getResponseHeader('Retry-After')) || 0 }
+                    : { status: xhr.status, json },
+            );
         };
         // A connection that drops while the body is still going up is as safe to resend as a stall.
         xhr.onerror = () => reject(new Error(stallMs > 0 && !uploaded ? UPLOAD_STALLED : 'network'));
@@ -780,6 +813,8 @@ function sameMessage(held: ThreadMessage, fresh: ThreadMessage): boolean {
         (held.edited_at ?? null) === (fresh.edited_at ?? null) &&
         (held.is_deleted ?? false) === (fresh.is_deleted ?? false) &&
         (held.seen ?? null) === (fresh.seen ?? null) &&
+        (held.is_pinned ?? false) === (fresh.is_pinned ?? false) &&
+        (held.can_pin ?? false) === (fresh.can_pin ?? false) &&
         JSON.stringify(held.reactions ?? []) === JSON.stringify(fresh.reactions ?? []) &&
         held.attachments.length === fresh.attachments.length &&
         held.attachments.every((file, index) => file.id === fresh.attachments[index]?.id)
@@ -787,10 +822,24 @@ function sameMessage(held: ThreadMessage, fresh: ThreadMessage): boolean {
 }
 
 /**
+ * A task's older comments, loaded by scrolling up, are not in a re-read; its pinned list is. So a
+ * pin put on or taken off one of them is read from there (13-14).
+ */
+export function withPins(messages: ThreadMessage[], pinned: ThreadReplyTo[]): ThreadMessage[] {
+    const ids = new Set(pinned.map((message) => message.id));
+
+    return messages.map((message) =>
+        message.id < 0 || (message.is_pinned ?? false) === ids.has(message.id)
+            ? message
+            : { ...message, is_pinned: ids.has(message.id) },
+    );
+}
+
+/**
  * Brief 009, no flashing: fold a re-read into what is on screen.
  *
  * Every incoming message that is already drawn and has not changed (body, edit, deletion, seen,
- * reactions, the same attachment ids) comes back as the SAME object, so Vue re-renders nothing
+ * reactions, the pin, the same attachment ids) comes back as the SAME object, so Vue re-renders nothing
  * for it. A changed message is the fresh one, but an attachment it still carries keeps the
  * object — and so the signed `url` — it was first drawn with, so an image or a voice note does
  * not reload because the server minted a new signature. The one exception is a link that

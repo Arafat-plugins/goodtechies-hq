@@ -67,8 +67,8 @@ class StoreMessageRequest extends FormRequest
      */
     public const MAX_MENTIONS = 20;
 
-    /** Photos that may ride along with `file` in one message (ten in all). */
-    public const MAX_EXTRA_IMAGES = 9;
+    /** Photos that may ride along with `file` in one message (a hundred in all; decision 13-14). */
+    public const MAX_EXTRA_IMAGES = 99;
 
     public function authorize(): bool
     {
@@ -102,6 +102,14 @@ class StoreMessageRequest extends FormRequest
             // by side. Images only, and never with a voice note.
             'files' => ['sometimes', 'array', 'max:'.self::MAX_EXTRA_IMAGES, 'prohibited_if:kind,'.AttachmentKind::Voice->value],
             'files.*' => ['bail', 'file', 'mimetypes:'.implode(',', MessageService::ALBUM_TYPES), $this->acceptable()],
+
+            // How many extra photos the composer put in. PHP drops the files over its own
+            // `max_file_uploads` without a word, so a message is refused rather than stored short.
+            'files_count' => ['sometimes', 'integer', function (string $attribute, mixed $value, Closure $fail): void {
+                if ((int) $value !== count((array) $this->file('files'))) {
+                    $fail('Some of the photos did not arrive. Send fewer at a time.');
+                }
+            }],
 
             // How the file rides on the bubble, when the sender is the one who knows. `voice` is
             // the only word accepted: see the class docblock for why `file` and `image` are not

@@ -20,9 +20,11 @@ import { DRAWER_FOOTER_INSET } from '@/Components/drawerFooter';
 import EmptyState from '@/Components/EmptyState.vue';
 import EmojiPicker from '@/Components/Messages/EmojiPicker.vue';
 import { rememberEmoji } from '@/Components/Messages/emoji';
+import AttachButton from '@/Components/Messages/AttachButton.vue';
 import MessageRow from '@/Components/Messages/MessageRow.vue';
 import { rememberThread } from '@/Components/Messages/opening';
 import { useTyping } from '@/Components/Messages/typing';
+import PinnedMessages from '@/Components/Messages/PinnedMessages.vue';
 import ReplyQuote from '@/Components/Messages/ReplyQuote.vue';
 import VoiceRecorder from '@/Components/Messages/VoiceRecorder.vue';
 import LiveIndicator from '@/Components/Realtime/LiveIndicator.vue';
@@ -45,9 +47,12 @@ import type {
 } from '@/Components/Messages/messages';
 import {
     MESSAGE_FILE_ACCEPT,
+    MESSAGE_PHOTO_ACCEPT,
     clipboardImage,
     mergeThreadMessages,
     messageFileRejection,
+    messageRequest,
+    namedPhoto,
     pastedFileName,
     refusalText,
     replyReference,
@@ -56,6 +61,7 @@ import {
     threadLayout,
     UPLOAD_STALLED,
     useMentions,
+    withPins,
 } from '@/Components/Messages/messages';
 import { continueList, listFromHtml } from '@/Components/Messages/composerLists';
 import type { VoiceClip } from '@/Components/Messages/voice';
@@ -277,7 +283,7 @@ const picked = ref<File | null>(null);
  */
 const queued = ref<File[]>([]);
 /** At most this many files wait in the composer at once. */
-const MAX_ATTACHMENTS = 10;
+const MAX_ATTACHMENTS = 100;
 /** Everything in the composer, in send order. */
 const attachments = computed<File[]>(() => (picked.value === null ? [] : [picked.value, ...queued.value]));
 /** One object URL per image in the composer, revoked when the file leaves it. */
@@ -318,6 +324,13 @@ const pickedError = ref<string | null>(null);
 const serverError = ref<string | null>(null);
 const posting = ref(false);
 const pickerEl = ref<HTMLInputElement | null>(null);
+/** Pictures only, so a phone offers its gallery; and the camera (13-14). */
+const photosEl = ref<HTMLInputElement | null>(null);
+const cameraEl = ref<HTMLInputElement | null>(null);
+
+function openPicker(source: 'photos' | 'camera' | 'files'): void {
+    (source === 'photos' ? photosEl : source === 'camera' ? cameraEl : pickerEl).value?.click();
+}
 /** Brief 013: the message being answered, quoted above the composer until it is sent or cancelled. */
 const replyingTo = ref<ThreadMessage | null>(null);
 
@@ -906,7 +919,7 @@ function choose(event: Event): void {
     const input = event.target as HTMLInputElement;
 
     for (const file of Array.from(input.files ?? [])) {
-        adoptFile(file);
+        adoptFile(namedPhoto(file));
     }
 
     // So the same file can be chosen again after it is removed.
@@ -915,6 +928,9 @@ function choose(event: Event): void {
     // Polish 048: so Enter sends what was just picked.
     focusForSend(true);
 }
+
+/** Twenty files too many are refused with one sentence, not twenty. */
+let limitTold = false;
 
 /**
  * One way in for a file, whether it was picked, pasted or dropped: same check, same preview.
@@ -947,7 +963,11 @@ function adoptFile(file: File | null): void {
     }
 
     if (attachments.value.length >= MAX_ATTACHMENTS) {
-        toast.error(`Up to ${MAX_ATTACHMENTS} files at a time. Send these first.`);
+        if (!limitTold) {
+            limitTold = true;
+            toast.error(`Up to ${MAX_ATTACHMENTS} files at a time. Send these first.`);
+            setTimeout(() => (limitTold = false));
+        }
 
         return;
     }
@@ -1299,8 +1319,9 @@ function onComposerEscape(event: KeyboardEvent): void {
 /** The message a quote points at was highlighted, for ~1.5 s. */
 const highlightedId = ref<number | null>(null);
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
-/** How many older pages a jump may load looking for the original. */
+/** How many older pages a jump may load looking for the original; a pinned comment may be far back. */
 const JUMP_MAX_PAGES = 5;
+const PIN_JUMP_MAX_PAGES = 40;
 let jumping = false;
 
 function rowFor(id: number): HTMLElement | null {
@@ -1312,7 +1333,7 @@ function rowFor(id: number): HTMLElement | null {
  * "Load earlier messages" is pressed for the reader, up to five pages; still not there, a toast
  * says so.
  */
-async function jumpTo(id: number): Promise<void> {
+async function jumpTo(id: number, maxPages = JUMP_MAX_PAGES): Promise<void> {
     if (jumping) {
         return;
     }
@@ -1323,7 +1344,7 @@ async function jumpTo(id: number): Promise<void> {
         let row = rowFor(id);
         let pages = 0;
 
-        while (row === null && pages < JUMP_MAX_PAGES && thread.value.has_more) {
+        while (row === null && pages < maxPages && thread.value.has_more) {
             const oldest = thread.value.messages.find((message) => message.id > 0)?.id ?? null;
 
             if (oldest === null) {
@@ -1738,7 +1759,11 @@ function keepLoadedHistory(current: ThreadPayload, payload: ThreadPayload): Thre
         return payload;
     }
 
-    return { ...payload, messages: [...earlier, ...payload.messages], has_more: current.has_more };
+    return {
+        ...payload,
+        messages: [...(payload.type === 'task' ? withPins(earlier, payload.pinned) : earlier), ...payload.messages],
+        has_more: current.has_more,
+    };
 }
 
 /**
@@ -1772,7 +1797,30 @@ function replaceMessage(message: ThreadMessage): void {
         Date.now() + EXPIRY_MARGIN_MS,
     );
 
+    const before = real.find((item) => item.id === message.id)?.is_pinned === true;
+
     thread.value = withLocal(thread.value, { ...thread.value, messages: merged });
+
+    // Pinned, unpinned, or a pinned comment deleted: the list above the thread is the server's.
+    if (thread.value.type === 'task' && before !== (message.is_pinned === true)) {
+        void load();
+    }
+}
+
+/** The X on a pinned comment (13-14). It may be older than what is loaded, so the thread is re-read. */
+async function unpin(id: number): Promise<void> {
+    try {
+        const answer = await messageRequest('DELETE', `/messages/${thread.value.conversation_id}/messages/${id}/pin`, null);
+
+        if (answer.status >= 200 && answer.status < 300) {
+            actionStatus.value = 'Unpinned.';
+            void load();
+        } else {
+            toast.error('That comment could not be unpinned.');
+        }
+    } catch {
+        toast.error('No connection. Nothing changed.');
+    }
 }
 
 /** Optimistic rows still waiting (or failed) ride along under every re-read. */
@@ -2300,7 +2348,7 @@ function post(): void {
     const carrying: Outgoing['carrying'] = clip !== null ? 'voice' : file !== null ? 'file' : null;
     const text = body.value;
     const replyTo = replyingTo.value;
-    // Photos picked together ride on one message with the first photo (up to ten in all).
+    // Photos picked together ride on one message with the first photo (up to MAX_ATTACHMENTS in all).
     const extras = clip === null && file !== null && isImage(file) ? queued.value.filter(isImage).slice(0, MAX_ATTACHMENTS - 1) : [];
 
     // Nothing at all: let the server say its own sentence, as before, but without a ghost row.
@@ -2450,6 +2498,16 @@ async function send(outgoing: Outgoing): Promise<void> {
     const conversationId = thread.value.conversation_id;
     const data = new FormData();
 
+    if (carrying !== null) {
+        // An upload holds the composer, as before: the file or clip stays until it lands.
+        // Held from here, not from the upload: making many photos smaller takes a while (13-14).
+        posting.value = true;
+        sendFailed.value = null;
+        sendProgress.value = 0;
+        sendBytes.value = null;
+        uploadNote.value = null;
+    }
+
     data.append('body', outgoing.text);
     outgoing.named.forEach((id, index) => data.append(`mentions[${index}]`, String(id)));
 
@@ -2470,7 +2528,14 @@ async function send(outgoing: Outgoing): Promise<void> {
         data.append('file', await shrinkImage(file));
 
         for (const [index, extra] of outgoing.extras.entries()) {
+            uploadNote.value = `Preparing photo ${index + 2} of ${outgoing.extras.length + 1}…`;
             data.append(`files[${index}]`, await shrinkImage(extra));
+        }
+
+        uploadNote.value = null;
+
+        if (outgoing.extras.length > 0) {
+            data.append('files_count', String(outgoing.extras.length));
         }
     }
 
@@ -2479,15 +2544,6 @@ async function send(outgoing: Outgoing): Promise<void> {
     }
 
     serverError.value = null;
-
-    if (carrying !== null) {
-        // An upload holds the composer, as before: the file or clip stays until it lands.
-        posting.value = true;
-        sendFailed.value = null;
-        sendProgress.value = 0;
-        sendBytes.value = null;
-        uploadNote.value = null;
-    }
 
     const stillHere = (): boolean => thread.value.conversation_id === conversationId;
 
@@ -2616,7 +2672,7 @@ async function send(outgoing: Outgoing): Promise<void> {
 async function uploadWithRetries(data: FormData) {
     for (let attempt = 1; ; attempt++) {
         try {
-            return await sendMessage(
+            const result = await sendMessage(
                 props.routes.store,
                 data,
                 csrfToken(),
@@ -2631,6 +2687,16 @@ async function uploadWithRetries(data: FormData) {
                 0,
                 UPLOAD_STALL_MS,
             );
+
+            // Many files one after another reach the posting limit: wait for it, then go on (13-14).
+            if (result.status === 429 && attempt < UPLOAD_ATTEMPTS) {
+                uploadNote.value = 'Many files at once. The rest go in a moment…';
+                await new Promise((resolve) => setTimeout(resolve, Math.min(60, Math.max(1, result.retryAfter ?? 0)) * 1000));
+
+                continue;
+            }
+
+            return result;
         } catch (error) {
             if (!(error instanceof Error) || error.message !== UPLOAD_STALLED || attempt >= UPLOAD_ATTEMPTS) {
                 throw error;
@@ -2783,6 +2849,13 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                  thread re-reads itself quietly when they run out (`refreshIfStale`), the way
                  Telegram never asks you to refresh a picture. -->
 
+            <PinnedMessages
+                :pinned="thread.pinned ?? []"
+                :can-unpin="thread.can_post"
+                @jump="jumpTo($event, PIN_JUMP_MAX_PAGES)"
+                @unpin="unpin"
+            />
+
             <!--
                 One tab stop for the whole thread, not one per bubble: `role="log"` tells a
                 screen reader what it is, `tabindex="0"` lets a keyboard reach and scroll it,
@@ -2897,7 +2970,7 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                                 @retry="retry(entry.message.id)"
                                 @replace="replaceMessage"
                                 @reply="startReply"
-                                @jump="jumpTo"
+                                @jump="jumpTo($event)"
                             />
                         </li>
                     </template>
@@ -2980,17 +3053,45 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                     class="sr-only"
                     @change="choose"
                 >
+                <input
+                    ref="photosEl"
+                    type="file"
+                    multiple
+                    :accept="MESSAGE_PHOTO_ACCEPT"
+                    class="hidden"
+                    data-testid="photos-input"
+                    @change="choose"
+                >
+                <input
+                    ref="cameraEl"
+                    type="file"
+                    :accept="MESSAGE_PHOTO_ACCEPT"
+                    capture="environment"
+                    class="hidden"
+                    data-testid="camera-input"
+                    @change="choose"
+                >
 
                 <!--
                     Polish 005: every file waiting to go — an image as a thumbnail, anything else
-                    as a chip — each with its own remove control. They go in this order.
+                    as a chip — each with its own remove control. They go in this order. There can be
+                    a hundred (13-14): one row that scrolls sideways on a phone, a few rows from `sm`.
                 -->
-                <ul v-if="attachments.length > 0" class="flex min-w-0 list-none flex-wrap gap-2 self-start">
-                    <li v-for="(file, index) in attachments" :key="`${index}-${file.name}-${file.lastModified}`" class="relative">
+                <p v-if="attachments.length > 1" class="text-xs text-muted-foreground tabular-nums">
+                    {{ attachments.length }} files
+                </p>
+                <ul
+                    v-if="attachments.length > 0"
+                    class="flex max-w-full min-w-0 list-none gap-2 self-start overflow-x-auto overscroll-x-contain pt-1.5 pr-1.5 pb-1 sm:max-h-40 sm:flex-wrap sm:overflow-y-auto"
+                    data-testid="composer-files"
+                >
+                    <li v-for="(file, index) in attachments" :key="`${index}-${file.name}-${file.lastModified}`" class="relative shrink-0">
                         <img
                             v-if="previewFor(file)"
                             :src="previewFor(file) ?? undefined"
                             :alt="file.name"
+                            loading="lazy"
+                            decoding="async"
                             class="size-16 rounded-md border object-cover"
                         >
                         <div
@@ -3005,7 +3106,7 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                             size="icon-xs"
                             variant="secondary"
                             class="absolute -top-1.5 -right-1.5 size-5 rounded-full border shadow-flat"
-                            :disabled="posting && index === 0"
+                            :disabled="posting"
                             :aria-label="`Remove ${file.name}`"
                             @click="removeAttachment(index)"
                         >
@@ -3129,31 +3230,7 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                     -->
                     <span class="hidden sm:contents"><EmojiPicker :disabled="posting" @pick="insertEmoji" /></span>
 
-                    <TooltipProvider :delay-duration="150">
-                        <Tooltip>
-                            <TooltipTrigger as-child>
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    class="shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-                                    :disabled="posting || attachBlocked"
-                                    :aria-label="
-                                        attachBlocked
-                                            ? 'Attach a file (unavailable: discard the voice message first)'
-                                            : 'Attach a file'
-                                    "
-                                    data-composer-attach
-                                    @click="pickerEl?.click()"
-                                >
-                                    <Paperclip aria-hidden="true" />
-                                </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                                {{ attachBlocked ? 'Discard the voice message first' : 'Attach a file' }}
-                            </TooltipContent>
-                        </Tooltip>
-                    </TooltipProvider>
+                    <AttachButton :disabled="posting" :blocked="attachBlocked" @pick="openPicker" />
 
                     <Textarea
                         :id="bodyId"
@@ -3230,32 +3307,9 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                         -->
                         <span v-show="!voiceActive" class="hidden sm:contents"><EmojiPicker :disabled="posting" @pick="insertEmoji" /></span>
 
-                        <TooltipProvider :delay-duration="150">
-                            <Tooltip>
-                                <TooltipTrigger as-child>
-                                    <Button
-                                        v-show="!voiceActive"
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        class="h-8 shrink-0 gap-1.5 rounded-full px-2 text-muted-foreground hover:text-foreground sm:h-9 sm:px-2.5"
-                                        :disabled="posting || attachBlocked"
-                                        :aria-label="
-                                            attachBlocked
-                                                ? 'Attach a file (unavailable: discard the voice message first)'
-                                                : 'Attach a file'
-                                        "
-                                        @click="pickerEl?.click()"
-                                    >
-                                        <Paperclip aria-hidden="true" />
-                                        <span class="hidden sm:inline" aria-hidden="true">Attach</span>
-                                    </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                    {{ attachBlocked ? 'Discard the voice message first' : 'Attach a file' }}
-                                </TooltipContent>
-                            </Tooltip>
-                        </TooltipProvider>
+                        <span v-show="!voiceActive" class="contents">
+                            <AttachButton labelled :disabled="posting" :blocked="attachBlocked" @pick="openPicker" />
+                        </span>
 
                         <Textarea
                             v-show="!voiceActive"

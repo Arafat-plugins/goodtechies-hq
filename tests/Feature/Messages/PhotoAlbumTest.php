@@ -60,3 +60,31 @@ it('refuses extra photos with no first file', function () {
 
     expect($this->conversation->messages()->count())->toBe(0);
 });
+
+it('takes a hundred photos in one message and refuses one more', function () {
+    $photo = fn (int $n) => UploadedFile::fake()->image("photo-{$n}.png", 2, 2);
+    $url = "/admin/tasks/{$this->task->id}/discussion";
+
+    $this->actingAs($this->admin)
+        ->post($url, ['file' => $photo(0), 'files' => array_map($photo, range(1, 100)), 'files_count' => 100])
+        ->assertSessionHasErrors(['files' => 'Up to 100 photos in one message.']);
+
+    $this->actingAs($this->admin)
+        ->post($url, ['file' => $photo(0), 'files' => array_map($photo, range(1, 99)), 'files_count' => 99])
+        ->assertSessionHasNoErrors();
+
+    expect($this->conversation->messages()->count())->toBe(1)
+        ->and($this->conversation->messages()->firstOrFail()->attachments)->toHaveCount(100);
+});
+
+it('refuses a message whose photos did not all arrive', function () {
+    $this->actingAs($this->admin)
+        ->post("/admin/tasks/{$this->task->id}/discussion", [
+            'file' => UploadedFile::fake()->image('one.png'),
+            'files' => [UploadedFile::fake()->image('two.png')],
+            'files_count' => 30,
+        ])
+        ->assertSessionHasErrors('files_count');
+
+    expect($this->conversation->messages()->count())->toBe(0);
+});

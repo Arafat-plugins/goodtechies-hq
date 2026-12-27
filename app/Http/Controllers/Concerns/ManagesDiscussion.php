@@ -96,6 +96,7 @@ trait ManagesDiscussion
                 $request->mentionIds(),
                 $request->attachmentKind(),
                 $request->duration(),
+                $request->replyToId(),
                 extraImages: $request->extraImages(),
             );
         } catch (ConversationStateException|FileStateException $exception) {

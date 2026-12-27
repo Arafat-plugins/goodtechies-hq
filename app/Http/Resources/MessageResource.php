@@ -7,6 +7,7 @@ use App\Models\File;
 use App\Models\Message;
 use App\Models\MessageReaction;
 use App\Models\User;
+use App\Policies\MessagePolicy;
 use App\Support\ConversationType;
 use App\Support\MessageText;
 use App\Support\Permission;
@@ -88,10 +89,10 @@ class MessageResource extends JsonResource
                 $mine
                 || ($context['may_manage'] && $context['type'] !== ConversationType::Dm)
             ),
-            // Polish 044: the conversation's one pinned message, and whether this viewer may
-            // pin / unpin (announcements only, by somebody who may post there).
-            'is_pinned' => ! $deleted && $context['pinned_message_id'] === (int) $this->getKey(),
-            'can_pin' => ! $deleted && $context['type'] === ConversationType::Announcement && $context['can_post'],
+            // Polish 044 and 13-14: the one pinned announcement, or a pinned comment in a task;
+            // and whether this viewer may pin / unpin — MessagePolicy::pin's rule.
+            'is_pinned' => ! $deleted && ($this->pinned_at !== null || $context['pinned_message_id'] === (int) $this->getKey()),
+            'can_pin' => ! $deleted && in_array($context['type'], MessagePolicy::PINNABLE, true) && $context['can_post'],
             'reactions' => $deleted ? [] : $this->reactions($user),
             'seen' => $mine && $context['type'] === ConversationType::Dm
                 ? $context['peer_last_read_at'] !== null && $this->created_at !== null
@@ -242,10 +243,17 @@ class MessageResource extends JsonResource
         /** @var Message|null $original */
         $original = $this->resource->replyTo;
 
-        if ($original === null) {
-            return null;
-        }
+        return $original === null ? null : self::quote($original);
+    }
 
+    /**
+     * One message on one line, for a reply's quote and for a task's pinned list. Needs `author`
+     * and `attachments` loaded.
+     *
+     * @return array{id: int, author: array{id: int, name: string|null}|null, excerpt: string, kind: string, is_deleted: bool}
+     */
+    public static function quote(Message $original): array
+    {
         $deleted = $original->isDeleted();
         $attachment = $deleted ? null : $original->attachments->first();
         $kind = match ($attachment?->pivot?->kind) {
@@ -267,7 +275,7 @@ class MessageResource extends JsonResource
 
         return [
             'id' => (int) $original->getKey(),
-            'author' => $this->person($original->author),
+            'author' => self::person($original->author),
             'excerpt' => $excerpt,
             'kind' => $kind,
             'is_deleted' => $deleted,
@@ -277,7 +285,7 @@ class MessageResource extends JsonResource
     /**
      * @return array{id: int, name: string|null}|null
      */
-    private function person(?User $user): ?array
+    private static function person(?User $user): ?array
     {
         return $user === null ? null : ['id' => $user->id, 'name' => $user->name];
     }

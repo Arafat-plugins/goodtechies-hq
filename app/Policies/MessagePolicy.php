@@ -23,6 +23,9 @@ use Illuminate\Support\Facades\Gate;
  */
 class MessagePolicy extends Policy
 {
+    /** The conversations whose messages can be pinned. */
+    public const PINNABLE = [ConversationType::Announcement, ConversationType::Task];
+
     public function view(User $user, Message $message): bool
     {
         if (! $user->isActive()) {
@@ -89,8 +92,9 @@ class MessagePolicy extends Policy
     }
 
     /**
-     * Polish 044: pin or unpin a message — a live message in the announcements channel, by
-     * somebody who may post there (an Admin). Other conversations have no pinned bar yet.
+     * Pin or unpin a live message, by somebody who may post in its conversation: an announcement
+     * (polish 044, so an Admin) or a comment in a task (decision 13-14, so everybody on the task).
+     * Other conversations have no pins.
      */
     public function pin(User $user, Message $message): bool
     {
@@ -101,7 +105,7 @@ class MessagePolicy extends Policy
         $conversation = $message->conversation;
 
         return $conversation !== null
-            && $conversation->type === ConversationType::Announcement
+            && in_array($conversation->type, self::PINNABLE, true)
             && Gate::forUser($user)->allows('post', $conversation);
     }
 

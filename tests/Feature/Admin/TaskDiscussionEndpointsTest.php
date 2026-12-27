@@ -137,7 +137,7 @@ it('sends exactly the documented discussion keys', function () {
     // (which is the same set the server will accept a mention from).
     expect(array_keys($payload))->toEqualCanonicalizing([
         'conversation_id', 'type', 'label', 'messages', 'has_more', 'can_post',
-        'mentionable', 'last_read_at', 'unread_count',
+        'mentionable', 'pinned', 'last_read_at', 'unread_count',
     ])
         ->and($payload['type'])->toBe('task')
         ->and(array_keys($payload['messages'][0]))->toEqualCanonicalizing([
@@ -197,7 +197,7 @@ it('inlines the same payload into both task detail pages', function () {
 
         expect(array_keys($discussion))->toEqualCanonicalizing([
             'conversation_id', 'type', 'label', 'messages', 'has_more', 'can_post',
-            'mentionable', 'last_read_at', 'unread_count',
+            'mentionable', 'pinned', 'last_read_at', 'unread_count',
         ])
             ->and($discussion['messages'])->toHaveCount(1)
             ->and($discussion['can_post'])->toBeTrue();
