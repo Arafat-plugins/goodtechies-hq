@@ -1,6 +1,7 @@
 // Program.cs — one goodERP Timer per Windows user; a second start just exits.
 
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -16,6 +17,17 @@ namespace GoodErpTimer
             using (var mutex = new Mutex(true, name, out first))
             using (var wake = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-show"))
             {
+                if (!first && OldCopy.Quit())
+                {
+                    try
+                    {
+                        first = mutex.WaitOne(5000);
+                    }
+                    catch (AbandonedMutexException)
+                    {
+                        first = true; // the old copy went without giving it back; it is ours now
+                    }
+                }
                 if (!first)
                 {
                     // Already running: open its window instead of starting a second copy.
@@ -42,6 +54,7 @@ namespace GoodErpTimer
                 try
                 {
                     Theme.Apply(app);
+                    Store.FollowFileName();
                     tray = new TrayApp();
                 }
                 catch (Exception e)
@@ -66,6 +79,42 @@ namespace GoodErpTimer
                 GC.KeepAlive(tray);
                 GC.KeepAlive(mutex);
             }
+        }
+    }
+
+    /// <summary>
+    /// Each version is a file of its own (goodERP-Timer-1.6.2.exe), so a new one is opened while the old one
+    /// still sits by the clock. The newer takes over; the timer itself runs on the server and goes on.
+    /// </summary>
+    internal static class OldCopy
+    {
+        public static bool Quit()
+        {
+            bool quit = false;
+            using (Process me = Process.GetCurrentProcess())
+            {
+                foreach (Process other in Process.GetProcesses())
+                {
+                    using (other)
+                    {
+                        try
+                        {
+                            if (other.Id == me.Id || other.SessionId != me.SessionId || !other.ProcessName.StartsWith("goodERP-Timer", StringComparison.OrdinalIgnoreCase)
+                                || !Replaces.Running(Api.Version, other.MainModule.FileVersionInfo.FileVersion))
+                            {
+                                continue;
+                            }
+                            other.Kill();
+                            quit |= other.WaitForExit(5000);
+                        }
+                        catch (Exception e)
+                        {
+                            Crash.Log(e);
+                        }
+                    }
+                }
+            }
+            return quit;
         }
     }
 

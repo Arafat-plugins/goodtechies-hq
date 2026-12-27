@@ -554,9 +554,20 @@ namespace GoodErpTimer
         }
     }
 
+    public static class Replaces
+    {
+        /// <summary>Whether a copy that is starting takes the running one's place: it is the newer of the two. A file with no version is from before 1.6.1.</summary>
+        public static bool Running(string mine, string running)
+        {
+            Version a;
+            Version b;
+            return Version.TryParse(mine ?? "", out a) && (!Version.TryParse(running ?? "", out b) || a > b);
+        }
+    }
+
     /// <summary>
-    /// The modern window's small rules (December 2026): a project's initials and colour, the week's
-    /// label and the chart's scale. Here, not in Ui.cs, so SelfTest checks them.
+    /// The modern window's small rules (December 2026): a project's initials and colour, and short names.
+    /// Here, not in Ui.cs, so SelfTest checks them.
     /// </summary>
     public static class Look
     {

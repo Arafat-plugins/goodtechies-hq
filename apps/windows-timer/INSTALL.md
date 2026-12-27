@@ -1,6 +1,7 @@
 # goodERP Timer for Windows — install (for remote employees)
 
-1. Get **goodERP-Timer.exe** from your administrator. Put it in your **Documents** folder (not Downloads,
+1. Get the **goodERP-Timer** file from your administrator; its name ends with the version, for example
+   **goodERP-Timer-1.6.2.exe**. Put it in your **Documents** folder (not Downloads,
    which gets cleaned) and double-click it.
 2. Windows may say "Windows protected your PC". Click **More info → Run anyway**. (The app is not sold
    in a store, so Windows does not know it yet.)
@@ -20,6 +21,9 @@
    A green dot on the tray icon means working, amber means on a break. While the timer runs its time stays on
    the Windows taskbar, also when you close the window; point at it to see the task. **Activity** shows your day.
    The version (for example v1.6.1) is at the top right of the window.
+
+**A new version:** put the new file in **Documents** and double-click it. It closes the old one, stays connected and starts with
+Windows from then on; your running timer goes on. Then delete the old file.
 
 The app, the website and the Chrome extension are **one timer**: start it in any of them.
 

@@ -171,6 +171,10 @@ internal static class SelfTest
         Equal("Homepage design", Look.Short(" Homepage design ", 32), "a short task as it is");
         Equal("Homepage design for the\u2026", Look.Short("Homepage design for the new website", 25), "a long one cut, no space before the dots");
         Equal("", Look.Short(null, 32), "no task");
+        Check(Replaces.Running("1.6.2", "1.6.1") && Replaces.Running("1.10.0", "1.9.9"), "a newer file takes the running one's place");
+        Check(Replaces.Running("1.6.2", "0.0.0.0") && Replaces.Running("1.6.2", null), "and one from before files had a version");
+        Check(!Replaces.Running("1.6.2", "1.6.2") && !Replaces.Running("1.6.1", "1.6.2"), "the same or an older one does not");
+        Equal("goodERP Timer", ProgramNames.For("goodERP-Timer-1.6.2", "goodERP Timer"), "its own name has no version in it");
         var colours = new ProjectColours();
         colours.Reset(new[] { "Website", "App", "website", null });
         Equal(0, colours.Index(""), "no project sorts first");

@@ -185,14 +185,14 @@ function disconnect(): void {
             <div class="flex min-w-0 flex-col gap-2">
                 <p class="text-sm font-medium">On Windows: the goodERP Timer app</p>
                 <p class="text-sm">
-                    Get <span class="font-medium break-all">goodERP-Timer.exe</span> from your administrator, put it in your Documents folder
+                    Get the <span class="font-medium">goodERP-Timer</span> file from your administrator, put it in your Documents folder
                     and open it. It sits next to the clock, starts with Windows, and connects with a code from this card, like the
                     extension. It is the same timer: start it here, in the extension or in the app.
                 </p>
                 <p class="text-xs text-muted-foreground">
                     While the timer runs, the app records the name of the program in front (for example Microsoft Word), whether the
                     keyboard or mouse is in use, and whether sound is playing or the microphone is on. It never records window titles,
-                    file names, what you type or screenshots.
+                    file names or what you type. It takes screenshots only if your administrator turned them on, and tells you first.
                 </p>
             </div>
 

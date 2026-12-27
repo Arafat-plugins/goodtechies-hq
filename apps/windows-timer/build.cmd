@@ -2,7 +2,7 @@
 REM build.cmd - builds the goodERP Timer app for Windows with the C# compiler that ships with the
 REM .NET Framework 4.8 on every Windows 10/11 PC: nothing to install, for the builder or the user.
 REM   1. compiles and runs tests\SelfTest.cs (the rules in src\Logic.cs); a failure stops here
-REM   2. compiles dist\goodERP-Timer.exe
+REM   2. compiles dist\goodERP-Timer-<version>.exe; the version is Api.Version in src\Api.cs
 setlocal
 cd /d "%~dp0"
 set "CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
@@ -18,8 +18,15 @@ if errorlevel 1 exit /b 1
 build\selftest.exe
 if errorlevel 1 (echo [X] Self-test failed. & exit /b 1)
 
-echo [2/2] goodERP-Timer.exe...
-"%CSC%" -nologo -target:winexe -platform:anycpu -optimize+ -out:dist\goodERP-Timer.exe ^
+for /f "tokens=5 delims== " %%V in ('findstr /c:"const string Version" src\Api.cs') do set "VERSION=%%~V"
+set "VERSION=%VERSION:"=%"
+set "VERSION=%VERSION:;=%"
+if "%VERSION%"=="" (echo [X] No version in src\Api.cs. & exit /b 1)
+set "EXE=goodERP-Timer-%VERSION%.exe"
+del /q dist\goodERP-Timer*.exe 2>nul
+
+echo [2/2] %EXE%...
+"%CSC%" -nologo -target:winexe -platform:anycpu -optimize+ -out:"dist\%EXE%" ^
   -win32icon:assets\goodERP.ico -win32manifest:assets\app.manifest ^
   -resource:assets\tray.png,GoodErpTimer.tray.png ^
   -resource:assets\logo.png,GoodErpTimer.logo.png ^
@@ -33,4 +40,4 @@ echo [2/2] goodERP-Timer.exe...
   -r:PresentationFramework.dll -r:PresentationCore.dll -r:WindowsBase.dll ^
   src\*.cs
 if errorlevel 1 exit /b 1
-echo [ok] dist\goodERP-Timer.exe
+echo [ok] dist\%EXE%

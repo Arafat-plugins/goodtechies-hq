@@ -165,6 +165,15 @@ namespace GoodErpTimer
 
         // ------------------------------------------------------------------ start with Windows
 
+        /// <summary>A new version is a new file: Windows has to start this one from now on, not the one it was told about before.</summary>
+        public static void FollowFileName()
+        {
+            if (StartsWithWindows)
+            {
+                StartsWithWindows = true;
+            }
+        }
+
         public static bool StartsWithWindows
         {
             get
