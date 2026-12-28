@@ -1810,7 +1810,11 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
   account ($99 a year), which is the client's decision.
 - Order: deploy the server first (no migration), then put app 1.1.0 on the phones again with Sideloadly / AltStore.
 - Tests: `PhoneAlertsTest` (10, with outsiders refused), `AlertFeedTests` (8) and UI test 8 on GitHub's Mac.
-- **Not yet:** compiled or run. There is no Mac here; both happen on GitHub after a push. No real iPhone tried.
+- Built and tested on GitHub (run 52226346284, branch `ios-notifications`): the address and alert tests, and every UI test on
+  a small simulated iPhone, with the banner over the open app, the banner over the home screen and the tap. The file is
+  `Claude outputs/goodERP-iPhone-1.1.0.ipa`.
+- That branch builds on `macos-15-intel`: the run on `main` was cancelled because GitHub had no Apple-silicon Mac free.
+- **Not yet:** a real iPhone, a locked screen, and how often iOS wakes the app.
 
 ## Deferred polish
 
