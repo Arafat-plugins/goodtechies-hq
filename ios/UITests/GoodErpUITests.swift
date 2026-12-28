@@ -202,6 +202,48 @@ final class GoodErpUITests: XCTestCase {
         snap("12 download share sheet")
     }
 
+    /// Notifications (13-15): what was already waiting stays quiet, a new message shows as a banner
+    /// over the app, and one that arrives just after the app is left shows over the home screen.
+    func test8_ANewMessageShowsOnThePhonesScreen() {
+        func answer(_ ids: [Int]) -> String {
+            let items = ids.map { id in
+                #"{"key":"message-\#(id)","tag":"conversation-\#(id)","title":"Shahadat \#(id)","body":"Test message \#(id)","url":"/login?from=\#(id)"}"#
+            }
+            return #"{"user":4,"items":[\#(items.joined(separator: ","))]}"#
+        }
+        // One answer every 3 seconds: 1 was waiting; 2 arrives with the app open; the last answer, with
+        // 3, is held back until the app is left.
+        let answers = [answer([1]), answer([1]), answer([2, 1]), answer([3, 2, 1])]
+        let app = XCUIApplication()
+        app.launchEnvironment["GOODERP_TEST_PAGE"] = TestPage.html
+        app.launchEnvironment["GOODERP_TEST_ALERTS"] = String(data: try! JSONEncoder().encode(answers), encoding: .utf8)
+        app.launch()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.alerts.buttons["Allow"].firstMatch
+        if allow.waitForExistence(timeout: 20) {
+            snap("15 notification permission")
+            allow.tap()
+        }
+
+        func banner(_ id: Int) -> XCUIElement {
+            springboard.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@", "Test message \(id)")).firstMatch
+        }
+        XCTAssertTrue(banner(2).waitForExistence(timeout: 25), "a new message showed no banner over the open app")
+        snap("16 banner over the app")
+        XCTAssertFalse(banner(1).exists, "a message that was already waiting was shown as new")
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(banner(3).waitForExistence(timeout: 35), "no banner after the app was left")
+        snap("17 banner over the home screen")
+
+        banner(3).tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "a tapped notification did not open goodERP")
+        XCTAssertTrue(app.webViews.firstMatch.buttons["Sign in"].firstMatch.waitForExistence(timeout: 60), "the tapped notification did not open its page")
+        snap("18 opened from the notification")
+    }
+
     func test7_MicrophoneForGoodErpOnlyAndNeverTheCamera() {
         let app = launch(testPage: true)
         let web = page(app)

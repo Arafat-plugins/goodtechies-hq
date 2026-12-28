@@ -17,6 +17,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var webView: WKWebView!
     private let refresher = UIRefreshControl()
 
+    /// Told once what the page calls itself to the server (`PhoneAlerts` asks under the same name).
+    var userAgentKnown: ((String) -> Void)?
+
     /// Where each running download is being written.
     private var destinations: [ObjectIdentifier: URL] = [:]
 
@@ -58,6 +61,20 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         #endif
         webView.load(URLRequest(url: SitePolicy.siteURL))
+    }
+
+    // MARK: - For the notifications (PhoneAlerts)
+
+    var currentURL: URL? { webView?.url }
+
+    /// A tapped notification: its page, in this screen.
+    func open(_ url: URL) {
+        guard SitePolicy.isInside(url), webView.url != url else { return }
+        webView.load(URLRequest(url: url))
+    }
+
+    func cookies(_ done: @escaping ([HTTPCookie]) -> Void) {
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies(done)
     }
 
     @objc private func pullToReload() {
@@ -118,6 +135,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         refresher.endRefreshing()
+        guard let known = userAgentKnown else { return }
+        userAgentKnown = nil
+        webView.evaluateJavaScript("navigator.userAgent") { value, _ in
+            if let agent = value as? String { known(agent) }
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

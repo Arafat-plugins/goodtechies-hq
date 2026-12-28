@@ -4,6 +4,7 @@ namespace App\Listeners;
 
 use App\Events\MessagePosted;
 use App\Jobs\SendWebPush;
+use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
 use App\Support\AttachmentKind;
@@ -44,7 +45,6 @@ class MessagePusher
         }
 
         $preview = $this->preview($event->message);
-        $url = route('messages.index', ['conversation' => $event->conversation->getKey()], false);
         $conversation = $event->conversation;
 
         $readers = User::query()
@@ -56,21 +56,40 @@ class MessagePusher
             ->filter(fn (User $user): bool => $user->hasPermission(Permission::MessagesUse))
             ->filter(fn (User $user): bool => Gate::forUser($user)->allows('view', $conversation));
 
-        $sender = (string) $event->actor->name;
+        foreach ($readers as $reader) {
+            SendWebPush::dispatch(
+                (int) $reader->getKey(),
+                PushCategory::Messages,
+                $this->pushFor($event->message, $conversation, $event->actor, $reader, $preview),
+                (int) $event->message->getKey(),
+            );
+        }
+    }
+
+    /**
+     * One message as a phone shows it to one reader. Also what the iPhone app is told
+     * (`PhoneAlertService`), so every device words a message the same way. It checks no
+     * permission: the caller has.
+     *
+     * Telegram's notification (client reference, 2026-10-04): a DM is titled with the sender and
+     * shows the text; any other chat is titled with the chat and shows "Sender: text". `sender`
+     * lets the service worker draw the sender's avatar.
+     *
+     * @return array{title: string, body: string, url: string, tag: string, sender: string}
+     */
+    public function pushFor(Message $message, Conversation $conversation, User $author, User $reader, ?string $preview = null): array
+    {
+        $preview ??= $this->preview($message);
+        $sender = (string) $author->name;
         $isDm = $conversation->type === ConversationType::Dm;
 
-        foreach ($readers as $reader) {
-            // Telegram's notification (client reference, 2026-10-04): a DM is titled with the
-            // sender and shows the text; any other chat is titled with the chat and shows
-            // "Sender: text". `sender` lets the service worker draw the sender's avatar.
-            SendWebPush::dispatch((int) $reader->getKey(), PushCategory::Messages, [
-                'title' => $isDm ? $sender : $conversation->labelFor($reader),
-                'body' => $isDm ? $preview : $sender.': '.$preview,
-                'url' => $url,
-                'tag' => 'conversation-'.$conversation->getKey(),
-                'sender' => $sender,
-            ], (int) $event->message->getKey());
-        }
+        return [
+            'title' => $isDm ? $sender : $conversation->labelFor($reader),
+            'body' => $isDm ? $preview : $sender.': '.$preview,
+            'url' => route('messages.index', ['conversation' => $conversation->getKey()], false),
+            'tag' => 'conversation-'.$conversation->getKey(),
+            'sender' => $sender,
+        ];
     }
 
     private function preview(Message $message): string

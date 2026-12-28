@@ -719,28 +719,44 @@ class NotificationService
      */
     private function push(NotificationType $type, User $user, Notification $notification): void
     {
+        $push = $this->pushFor($user, $notification, $type);
+
+        if ($push !== null) {
+            SendWebPush::dispatch((int) $user->getKey(), PushCategory::Alerts, $push);
+        }
+    }
+
+    /**
+     * One bell row as a phone shows it, or null when rows like it do not go to phones. Also what
+     * the iPhone app is told (`PhoneAlertService`).
+     *
+     * @return array{title: string, body: string, url: string, tag: string}|null
+     */
+    public function pushFor(User $user, Notification $notification, ?NotificationType $type = null): ?array
+    {
+        $type ??= $notification->type;
         $this->preferences ??= NotificationPreference::overrides();
 
         if (! NotificationPreference::enabledIn($this->preferences, $type, NotificationChannel::WebPush)) {
-            return;
+            return null;
         }
 
         $conversationType = $notification->payload['context']['conversation_type'] ?? null;
 
         if ($conversationType !== null && $conversationType !== ConversationType::Task->value) {
-            return;
+            return null;
         }
 
         $request = Request::create('/');
         $request->setUserResolver(fn (): User => $user);
         $row = (new NotificationResource($notification))->toArray($request);
 
-        SendWebPush::dispatch((int) $user->getKey(), PushCategory::Alerts, [
+        return [
             'title' => $row['title'] !== '' ? $row['title'] : (string) config('app.name', 'goodERP'),
             'body' => (string) $row['summary'],
             'url' => $this->pathOnly($row['link'] ?? null),
             'tag' => 'notification-'.$notification->getKey(),
-        ]);
+        ];
     }
 
     /**

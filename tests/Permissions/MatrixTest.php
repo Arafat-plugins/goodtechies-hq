@@ -1481,6 +1481,8 @@ function permissionMatrix(): array
         ['GET', 'holidays', ['guest' => '302 /login', 'ADMIN' => '302 /admin/holidays', 'MANAGER' => 200, 'EMPLOYEE' => 200, 'REMOTE_EMPLOYEE' => 200, 'ACCOUNTANT' => 200]],
         // December 2026 issue list: the background tab's unread counts. Every role reads its own.
         ['GET', 'live/unread', $everyone(200)],
+        // The iPhone app's notifications (13-15). Every role reads its own.
+        ['GET', 'live/alerts', $everyone(200)],
         // The presence heartbeat (12-79): every signed-in person has a last-seen time.
         ['POST', 'presence/heartbeat', $everyone(204)],
 

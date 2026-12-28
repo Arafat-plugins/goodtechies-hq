@@ -18,6 +18,7 @@ use App\Http\Controllers\Shared\MessageEditController;
 use App\Http\Controllers\Shared\NotificationController;
 use App\Http\Controllers\Shared\PayrollController;
 use App\Http\Controllers\Shared\PayslipController;
+use App\Http\Controllers\Shared\PhoneAlertController;
 use App\Http\Controllers\Shared\PresenceController;
 use App\Http\Controllers\Shared\ProfileController;
 use App\Http\Controllers\Shared\ProfileExtensionController;
@@ -286,6 +287,10 @@ Route::middleware(['auth', 'active', 'two-factor', 'throttle:authenticated'])->g
     // another tab. Read-only — it marks nothing read. Every signed-in role: an Accountant's
     // inbox is empty, so their message count is 0, the same as the shell's.
     Route::get('/live/unread', [UnreadController::class, 'show'])->name('live.unread');
+
+    // What the iPhone app shows on the phone's screen (13-15): the reader's own unread messages
+    // and alerts, worded as Android's are. Read-only, like the line above.
+    Route::get('/live/alerts', [PhoneAlertController::class, 'show'])->name('live.alerts');
 
     // Somebody's attendance, and the clock (master prompt Part D §8, Phase 4). Shared rather
     // than one set per surface for the reason the notification routes above are: BOTH Admins

@@ -18,9 +18,10 @@ import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Label } from '@/Components/ui/label';
 import { Switch } from '@/Components/ui/switch';
-import { deviceState, inAppWebView, type PushDeviceState, turnOff, turnOn } from '@/lib/push';
+import { deviceState, inAppWebView, inIphoneApp, type PushDeviceState, turnOff, turnOn } from '@/lib/push';
 
 const webView = inAppWebView();
+const iphone = inIphoneApp();
 
 const props = defineProps<{
     push: PushSettings;
@@ -87,6 +88,10 @@ function save(): void {
         <CardContent class="flex flex-col gap-4">
             <div v-if="state !== 'checking'" class="flex min-w-0 flex-col gap-2">
                 <p v-if="!configured" class="text-sm text-muted-foreground">Notifications aren't set up on the server yet.</p>
+                <p v-else-if="iphone" class="text-sm text-muted-foreground">
+                    In the goodERP app, notifications come from the app itself. If they don't appear, allow them in the iPhone's
+                    Settings → goodERP → Notifications.
+                </p>
                 <p v-else-if="state === 'unsupported' && webView" class="text-sm text-muted-foreground">
                     In the goodERP app, notifications come from the app itself — nothing to turn on here. If they don't
                     appear, allow them in Android's Settings → Apps → goodERP → Notifications.

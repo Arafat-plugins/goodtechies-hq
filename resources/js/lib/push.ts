@@ -26,6 +26,16 @@ export function inAppWebView(): boolean {
     return typeof navigator !== 'undefined' && /; wv\)/.test(navigator.userAgent);
 }
 
+/**
+ * Whether this page runs in the iPhone app from 1.1.0 on, which shows notifications itself
+ * (`ios/goodERP/PhoneAlerts.swift`, 13-15). 1.0.0 had none.
+ */
+export function inIphoneApp(userAgent: string = typeof navigator === 'undefined' ? '' : navigator.userAgent): boolean {
+    const version = /goodERP-iOS\/(\d+)\.(\d+)/.exec(userAgent);
+
+    return version !== null && (Number(version[1]) > 1 || (Number(version[1]) === 1 && Number(version[2]) >= 1));
+}
+
 export async function deviceState(): Promise<PushDeviceState> {
     if (!pushSupported()) {
         return 'unsupported';

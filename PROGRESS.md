@@ -1801,6 +1801,17 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
   choice opens Android's own list with the camera in it, not the camera directly.
 - Tests: `TaskPinTest` (6, with somebody off the task refused), `PhotoAlbumTest` (+2), page tests 150.
 
+### Notifications on the iPhone's screen — 28 Dec 2026 (decision 13-15)
+
+- The iPhone app 1.0.0 had no notification code at all. 1.1.0 asks the site what is new (`GET /live/alerts`) and shows it
+  as the phone's own notification: banner, lock screen, badge; a tap opens the chat or task.
+- **It is not push.** At once with the app open and for about 30 seconds after leaving it; later only when iOS lets the
+  app look (often 15 minutes or more), and not after it is swiped away. At once on a locked phone needs Apple's paid
+  account ($99 a year), which is the client's decision.
+- Order: deploy the server first (no migration), then put app 1.1.0 on the phones again with Sideloadly / AltStore.
+- Tests: `PhoneAlertsTest` (10, with outsiders refused), `AlertFeedTests` (8) and UI test 8 on GitHub's Mac.
+- **Not yet:** compiled or run. There is no Mac here; both happen on GitHub after a push. No real iPhone tried.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's
