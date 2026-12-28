@@ -19,9 +19,9 @@ on:
 jobs:
   build:
     if: github.repository == 'Arafat-plugins/goodtechies-hq'
-    # macos-latest, not a pinned image: the first run waited 15 minutes for a macos-15 machine and was
-    # cancelled ("capacity constraints"); latest is the pool GitHub keeps largest.
-    runs-on: macos-latest
+    # The Intel pool: on 28 Dec 2026 no Apple-silicon machine was free for 15 minutes and the run was
+    # cancelled ("capacity constraints"). A macos-15 run went the same way on 22 Dec.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     defaults:
       run:
@@ -73,7 +73,7 @@ jobs:
     # One Mac at a time, after the build: GitHub's free macOS pool would not hand this repository
     # four machines at once (run 51019517645: three jobs "not acquired … after multiple attempts").
     needs: build
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 60
     strategy:
       fail-fast: false
