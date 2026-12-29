@@ -1833,6 +1833,17 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
 - The iPad failed one check on 28 Dec (a download did not open the share sheet) and passed it on 29 Dec.
 - **Not yet:** a real iPhone.
 
+### Websites in the Windows timer — 29 Dec 2026 (decision 13-17)
+
+- The Websites table was empty for anybody without the Chrome extension. Timer **1.7.0** fills it: the domain and its time in
+  Chrome, Edge and Brave. No migration. Old days stay as they are.
+- `ActivityService`: a minute has one website list, from whichever client named more of it. `DesktopAppTest` +8.
+- Tried in real Chrome, Edge and Brave windows: a page, another page in the same tab (0.3 s), a new tab, the whole screen, the
+  browser's own pages, private windows; 14 seconds in front counted as 14; words typed in the address box are not recorded.
+- The built app against the local site: 34 s of Chrome came in as 19 s + 15 s on the two sites opened. Extension tests 145.
+- Self-test 136. **Not yet:** a whole day on a staff PC. Firefox and web apps in their own window are not read.
+- Deploy, then give remote staff `goodERP-Timer-1.7.0.exe`. An older copy goes on sending programs only.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

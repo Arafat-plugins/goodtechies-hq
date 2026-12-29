@@ -25,7 +25,7 @@ defineProps<{
 
 const KIND_WORDS: Record<Exclude<ActivitySiteKind, 'site'>, string> = {
     // Polish 031: Chrome was not the window in front — the person was in another program
-    // (Word, Photoshop, File Explorer…). A Chrome extension cannot see which one.
+    // (Word, Photoshop, File Explorer…). Only the extension sends this; the Windows app names the program.
     other_app: 'Outside Chrome (other programs)',
     browser_internal: 'Browser pages',
     private: 'Private window',

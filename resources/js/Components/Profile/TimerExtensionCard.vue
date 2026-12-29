@@ -190,9 +190,10 @@ function disconnect(): void {
                     extension. It is the same timer: start it here, in the extension or in the app.
                 </p>
                 <p class="text-xs text-muted-foreground">
-                    While the timer runs, the app records the name of the program in front (for example Microsoft Word), whether the
-                    keyboard or mouse is in use, and whether sound is playing or the microphone is on. It never records window titles,
-                    file names or what you type. It takes screenshots only if your administrator turned them on, and tells you first.
+                    While the timer runs, the app records the name of the program in front (for example Microsoft Word), the
+                    website domain in Chrome, Edge and Brave (for example docs.google.com; no name from a private window), whether the
+                    keyboard or mouse is in use, and whether sound is playing or the microphone is on. It never records page addresses, window
+                    titles, file names or what you type. It takes screenshots only if your administrator turned them on, and tells you first.
                 </p>
             </div>
 

@@ -29,6 +29,9 @@ namespace GoodErpTimer
         public string LastProject;
         public string UserName;
 
+        /// <summary>The person was told that website names are recorded (1.7.0). Asked for once.</summary>
+        public bool ToldWebsites;
+
         public Store()
         {
             folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "goodERP Timer");
@@ -71,6 +74,7 @@ namespace GoodErpTimer
             DeviceName = Json.Str(d, "device_name") ?? ("Windows on " + Environment.MachineName);
             LastProject = Json.Str(d, "last_project");
             UserName = Json.Str(d, "user_name");
+            ToldWebsites = Json.Str(d, "told_websites") == "yes";
             Token = Unprotect(Json.Str(d, "token"));
         }
 
@@ -83,6 +87,7 @@ namespace GoodErpTimer
                 { "device_name", DeviceName },
                 { "last_project", LastProject },
                 { "user_name", UserName },
+                { "told_websites", ToldWebsites ? "yes" : null },
                 { "token", Protect(Token) },
             };
             WriteAtomically(SettingsPath, Json.Write(d));

@@ -129,6 +129,61 @@ it('runs beside the extension: websites and programs both kept, the busier state
         ->and(ActivityProgram::query()->sole()->program)->toBe('Zoom Workplace');
 });
 
+it('names the websites for somebody without the extension (decision 13-17)', function (): void {
+    $samples = array_map(fn (int $i): array => DESK_sample(sprintf('09:%02d', 10 + $i), 'active',
+        [['name' => 'Google Chrome', 'seconds' => 60]],
+        [['kind' => 'site', 'host' => 'docs.google.com', 'seconds' => 50], ['kind' => 'private', 'host' => '', 'seconds' => 10]]), range(0, 9));
+
+    $this->withToken($this->desktop)->postJson('/api/timer/heartbeat', DESK_body($this->entry, $samples))
+        ->assertOk()->assertJsonPath('accepted', 10);
+    // The same batch once more, as after a lost answer: nothing is counted twice.
+    $this->withToken($this->desktop)->postJson('/api/timer/heartbeat', DESK_body($this->entry, $samples))
+        ->assertOk()->assertJsonPath('repeated', 10);
+
+    app('auth')->forgetGuards();
+
+    $this->withoutToken()->actingAs($this->tapu->user)
+        ->get('/employee/time/activity?date=2026-09-24')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('activity.programs.0.program', 'Google Chrome')
+            ->where('activity.sites.0.host', 'docs.google.com')
+            ->where('activity.sites.0.seconds', 500)
+            ->where('activity.sites_hidden.count', 1)
+            ->where('activity.sessions.0.minutes.0.host', 'docs.google.com'));
+});
+
+it('keeps one website list a minute when the app and the extension both run, whoever is first', function (bool $desktopFirst): void {
+    // The person was in Edge for 45 seconds; the extension lives in Chrome and only saw the other 15.
+    $app = fn () => $this->withToken($this->desktop)->postJson('/api/timer/heartbeat', DESK_body($this->entry, [
+        DESK_sample('09:28', 'active', [['name' => 'Microsoft Edge', 'seconds' => 45]], [['kind' => 'site', 'host' => 'canva.com', 'seconds' => 45], ['kind' => 'site', 'host' => 'github.com', 'seconds' => 15]]),
+    ]))->assertOk();
+    $extension = fn () => $this->withToken($this->extension)->postJson('/api/timer/heartbeat', DESK_body($this->entry, [
+        DESK_sample('09:28', 'active', [], [['kind' => 'other_app', 'host' => '', 'seconds' => 45], ['kind' => 'site', 'host' => 'github.com', 'seconds' => 15]]),
+    ], null))->assertOk();
+
+    foreach ($desktopFirst ? [$app, $extension] : [$extension, $app] as $send) {
+        app('auth')->forgetGuards();
+        $send();
+    }
+
+    expect(ActivitySite::query()->orderBy('host')->pluck('seconds', 'host')->all())->toBe(['canva.com' => 45, 'github.com' => 15]);
+})->with(['the app first' => true, 'the extension first' => false]);
+
+it('takes only a website name from the app, never an address', function (array $site): void {
+    $this->withToken($this->desktop)
+        ->postJson('/api/timer/heartbeat', DESK_body($this->entry, [DESK_sample('09:28', 'active', [], [$site + ['seconds' => 30]])]))
+        ->assertUnprocessable();
+
+    expect(ActivitySite::query()->count())->toBe(0);
+})->with([
+    'an address' => [['kind' => 'site', 'host' => 'https://bank.com/account']],
+    'a path' => [['kind' => 'site', 'host' => 'bank.com/account']],
+    'searched words' => [['kind' => 'site', 'host' => 'salary review']],
+    'a name on a private window' => [['kind' => 'private', 'host' => 'bank.com']],
+    'a url beside it' => [['kind' => 'site', 'host' => 'bank.com', 'url' => 'https://bank.com/account']],
+]);
+
 it('refuses a program that looks like a path or a window title', function (string $name): void {
     $this->withToken($this->desktop)
         ->postJson('/api/timer/heartbeat', DESK_body($this->entry, [DESK_sample('09:28', 'active', [['name' => $name, 'seconds' => 30]])]))

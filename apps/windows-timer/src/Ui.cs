@@ -644,7 +644,7 @@ namespace GoodErpTimer
             }
             menu.Items.Add(MenuItem("What is recorded", delegate
             {
-                MessageBox.Show(window, "While you work, goodERP records the program in front, whether you are active, whether sound, a video or the microphone is on, and how busy the open programs keep the computer. Never window titles, files or typing."
+                MessageBox.Show(window, "While you work, goodERP records the program in front, the website's name in Chrome, Edge and Brave (never the page, and no name from a private window), whether you are active, whether sound, a video or the microphone is on, and how busy the open programs keep the computer. Never window titles, files or typing."
                     + (screenshots ? "\n\n" + ScreenshotRules : " No screenshots."),
                     "goodERP Timer", MessageBoxButton.OK, MessageBoxImage.Information);
             }));
@@ -1215,7 +1215,7 @@ namespace GoodErpTimer
             string gone = Json.Str(row, "deleted");
             string site = Json.Str(row, "kind");
             string name = gone ?? (programs ? Json.Str(row, "program")
-                : site == "other_app" ? "Outside Chrome"
+                : site == "other_app" ? "Other programs"
                 : site == "browser_internal" ? "Browser pages"
                 : site == "private" ? "Private window"
                 : Json.Str(row, "host"));

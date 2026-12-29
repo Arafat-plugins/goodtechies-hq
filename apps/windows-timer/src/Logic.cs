@@ -101,6 +101,108 @@ namespace GoodErpTimer
     }
 
     /// <summary>
+    /// The website in front, as goodERP stores it: its name only (docs.google.com), never the rest of the address.
+    /// The same rules as the extension's lib/sites.js and the server's SiteHost, which refuses anything else.
+    /// A website is its name; the two other answers start with a space, which no name can.
+    /// </summary>
+    public static class Websites
+    {
+        public const string Private = " private";
+        public const string BrowserPage = " browser_internal";
+
+        private static readonly Regex Name = new Regex(@"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$");
+        private static readonly Regex Ip = new Regex(@"^(?:\d{1,3}\.){3}\d{1,3}$");
+
+        /// <summary>
+        /// "Page - Google Chrome (Incognito)": the browser's name with a word in brackets right after it, in any
+        /// language. A profile's name comes after a dash, so it is not mistaken for one.
+        /// </summary>
+        private static readonly Regex PrivateFrame = new Regex(@"(?:Google Chrome|Microsoft\W{0,2}Edge|Brave)(?: Beta| Dev| Canary| Nightly)? ?[(\uFF08][^()\uFF08\uFF09]+[)\uFF09]\W?$");
+
+        public static bool IsPrivate(string frame)
+        {
+            return frame != null && PrivateFrame.IsMatch(frame);
+        }
+
+        /// <summary>What the address box shows → a website's name, BrowserPage, or null when it is neither (words searched for).</summary>
+        public static string Read(string address)
+        {
+            string s = (address ?? "").Trim();
+            if (s.Length == 0)
+            {
+                return BrowserPage;
+            }
+
+            bool web = false;
+            int slashes = s.IndexOf("://", StringComparison.Ordinal);
+            int firstEnd = s.IndexOfAny(new[] { '/', '?', '#' });
+            if (slashes > 0 && (firstEnd < 0 || slashes < firstEnd))
+            {
+                string scheme = s.Substring(0, slashes).ToLowerInvariant();
+                if (scheme != "http" && scheme != "https")
+                {
+                    return BrowserPage;
+                }
+                web = true;
+                s = s.Substring(slashes + 3);
+            }
+            else if (Regex.IsMatch(s, @"^[A-Za-z][A-Za-z0-9+.-]*:(?!\d)"))
+            {
+                // about:blank, view-source:…, or a file on the computer (C:/…).
+                return BrowserPage;
+            }
+
+            int end = s.IndexOfAny(new[] { '/', '?', '#', '\\' });
+            bool more = end >= 0;
+            s = (more ? s.Substring(0, end) : s).ToLowerInvariant();
+            s = s.Substring(s.LastIndexOf('@') + 1);
+
+            string port = "";
+            int colon = s.IndexOf(':');
+            if (colon >= 0)
+            {
+                port = s.Substring(colon + 1);
+                s = s.Substring(0, colon);
+                if (!Regex.IsMatch(port, @"^\d{1,5}$"))
+                {
+                    return null;
+                }
+            }
+            s = s.TrimEnd('.');
+            if (s.StartsWith("www.", StringComparison.Ordinal))
+            {
+                s = s.Substring(4);
+            }
+            if (s.Any(c => c > 127))
+            {
+                try
+                {
+                    s = new System.Globalization.IdnMapping().GetAscii(s);
+                }
+                catch (ArgumentException)
+                {
+                    return null;
+                }
+            }
+
+            bool local = s == "localhost" || Ip.IsMatch(s);
+            // One word alone is a search, unless the address says it is a website.
+            if (!Name.IsMatch(s) || (!local && !web && !more && s.IndexOf('.') < 0))
+            {
+                return null;
+            }
+            return local && port.Length > 0 ? s + ":" + port : s;
+        }
+
+        /// <summary>One website of a minute, the way the API takes it.</summary>
+        public static Dictionary<string, object> Row(string site, int seconds)
+        {
+            bool named = !site.StartsWith(" ", StringComparison.Ordinal);
+            return new Dictionary<string, object> { { "kind", named ? "site" : site.Trim() }, { "host", named ? site : "" }, { "seconds", seconds } };
+        }
+    }
+
+    /// <summary>
     /// One minute's state, the extension's order (lib/classifier.js): any input → active; a locked
     /// screen → idle; a microphone in use or "I'm in a meeting" → call; sound playing → media; else idle.
     /// </summary>
@@ -137,7 +239,7 @@ namespace GoodErpTimer
         }
 
         /// <summary>
-        /// A minute's programs, longest first: at most 20, each and all together at most 60 seconds.
+        /// A minute's programs or websites, longest first: at most 20, each and all together at most 60 seconds.
         /// An idle minute carries none, like the extension's sites.
         /// </summary>
         public static List<KeyValuePair<string, int>> Programs(string state, IDictionary<string, int> seconds)

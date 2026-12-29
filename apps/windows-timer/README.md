@@ -2,7 +2,8 @@
 
 A tray app for remote employees (December 2026 issue list, phase 4; decision 13-01). It is the same
 timer as the website and the Chrome extension, and it names the **program in front** each minute,
-which the extension cannot see ("Outside Chrome (other programs)" on Remote activity).
+which the extension cannot see ("Outside Chrome (other programs)" on Remote activity), and since 1.7.0 the
+**website in front** in Chrome, Edge and Brave, without the extension (decision 13-17).
 
 - **No install, no runtime:** a 208 KB `goodERP-Timer-<version>.exe` for the .NET Framework 4.8 that every
   Windows 10/11 PC already has. Runs as the signed-in user (no administrator prompt).
@@ -12,7 +13,11 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
   microphone → one sample with `programs` (docs/extension-api.md §5), queued on disk, sent in batches.
 - **Screenshots** only when an Admin turned them on and the person confirmed the notice (decision 13-11): `ShotClock` picks
   the moment, `Screenshot.cs` takes and blurs, `docs/extension-api.md` §10 has the rules.
-- **Never:** window titles, file names, paths, keystrokes. The name is cleaned to the
+- **Websites (1.7.0):** `Browser.cs` reads the browser's own address box through UI Automation, on its own thread, and
+  `Websites.Read` keeps the domain only. Private windows are `private`; when that cannot be told nothing is recorded.
+  While somebody types in the box the page they are on counts, not the text. It stops at the toolbar, so the browser's
+  web accessibility mode (which slows pages) stays off. Not read: Firefox and web apps in their own window.
+- **Never:** page addresses, window titles, file names, paths, keystrokes. The name is cleaned to the
   server's own pattern before it leaves the PC (`ProgramNames.Sanitize`), and the server refuses
   anything else.
 - **Idle begins after `idle_prompt_seconds` (5 minutes) of nothing at all**, and is counted from there; the minutes
@@ -24,8 +29,8 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
   work time stands still, and the choices are Keep time, Discard time, It was a meeting, End day. Once the server
   has paused the timer by itself they are Back to work and End day. Answered, the window goes back where it was.
   While the app runs, the extension leaves the question to it (`activity.desktop_alive`).
-- **With the extension:** both can run. The extension names websites, the app names programs; the
-  busier state of a minute wins (`ActivityService::storeSamples`).
+- **With the extension:** both can run. The app names the programs. A minute has one website list, from
+  whichever of the two named more of it; the busier state of a minute wins (`ActivityService::storeSamples`).
 - **Stops it did not make** (sleep, no network for good) are announced with a Windows notification.
 - **One main timer (decision 13-03):** **Start work** opens general work (the server first asks why the
   last working day ended early, when it did); the Tasks tab (project and task drop-downs, **Start task**)
@@ -49,11 +54,12 @@ which the extension cannot see ("Outside Chrome (other programs)" on Remote acti
 | --- | --- |
 | `src/Logic.cs` | The rules, no Windows calls: program names, the minute's state, the idle clock, times, JSON, the queue |
 | `src/Activity.cs` | Windows readings: program in front, last input, speaker level, microphone in use |
+| `src/Browser.cs` | The website in front: finds and reads the address box of Chrome, Edge and Brave |
 | `src/Api.cs`, `src/Store.cs` | The timer API; settings in `%APPDATA%\goodERP Timer\` (token encrypted for this Windows user, DPAPI) |
 | `src/TrayApp.cs`, `src/Program.cs` | The tray icon and menu, the minute loop, single instance, crash log (`%APPDATA%\goodERP Timer\error.log`) |
 | `src/Ui.cs`, `assets/*.xaml` | The window (WPF, loaded at run time by `XamlReader`, so `csc.exe` is still all the build needs): Connect; Timer (ring, Start work / Break / End day, the running task, Add time), Tasks (drop-downs, today per task), Activity (the day, with delete); the question dialog (break reason, early-finish reason) and Add time. Light/dark with Windows, blue-violet |
 | `src/TaskbarTime.cs` | The taskbar icon that says the time, and the hover card |
-| `tests/SelfTest.cs` | 110 checks of `Logic.cs`, run by every build |
+| `tests/SelfTest.cs` | 136 checks of `Logic.cs`, run by every build |
 | `tests/Probe.cs` | A real-PC, real-server check: Windows readings, then pair → start → one minute with programs → stop |
 | `tests/Seed.cs` | Screenshot helper: pairs this Windows user's settings with a server and starts a timer; `--clear` undoes all of it |
 

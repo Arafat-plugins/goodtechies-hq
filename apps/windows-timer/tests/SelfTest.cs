@@ -74,6 +74,30 @@ internal static class SelfTest
         var many = Enumerable.Range(1, 30).ToDictionary(i => "P" + i, i => 2);
         Equal(20, Classifier.Programs("active", many).Count, "at most 20 programs");
 
+        // ---- the website in front: its name, and nothing else of the address
+        Equal("example.com", Websites.Read("example.com/secret/path?q=1"), "Chrome's short address");
+        Equal("example.org", Websites.Read("https://www.example.org/a?b=c#d"), "Edge's full address, no www");
+        Equal("docs.google.com", Websites.Read("Docs.Google.com"), "lower case");
+        Equal("example.com", Websites.Read("https://me:secret@example.com:8443/x"), "never a password or a port");
+        Equal("example.com", Websites.Read("example.com?next=https://other.com/"), "an address inside an address");
+        Equal("localhost:8000", Websites.Read("localhost:8000/admin"), "a local site keeps its port");
+        Equal("192.168.0.1:81", Websites.Read("http://192.168.0.1:81/"), "and so does an IP address");
+        Equal("intranet", Websites.Read("http://intranet/"), "one word is a website when the address says so");
+        Equal("xn--bcher-kva.example", Websites.Read("https://b\u00FCcher.example/"), "other alphabets as the server takes them");
+        Equal(null, Websites.Read("salary review"), "searched words are not sent");
+        Equal(null, Websites.Read("salary"), "nor is one word");
+        Equal(null, Websites.Read("my_site.example.com/x"), "a name the server refuses is not sent");
+        Equal(null, Websites.Read("https://[::1]/"), "nor an IPv6 address");
+        foreach (string own in new[] { "", "chrome://settings", "edge://newtab/", "about:blank", "file:///C:/Payroll.pdf", "C:/Users/me/Payroll.html", "chrome-extension://abc/x.html", "view-source:https://example.com" })
+        {
+            Equal(Websites.BrowserPage, Websites.Read(own), "the browser's own page: " + own);
+        }
+        Check(Websites.IsPrivate("Bank - Google Chrome (Incognito)") && Websites.IsPrivate("Bank - Google Chrome (Inkognito)"), "a private Chrome window, in any language");
+        Check(Websites.IsPrivate("Bank - Microsoft\u200B Edge (InPrivate)") && Websites.IsPrivate("Bank - Brave (Private)"), "a private Edge and Brave window");
+        Check(!Websites.IsPrivate("Sales (2026) - Google Chrome") && !Websites.IsPrivate("Sales - Google Chrome - Work (GoodTechies)"), "a page or a profile with brackets is not");
+        Equal("site docs.google.com 40", string.Join(" ", Websites.Row("docs.google.com", 40).Values), "a website for the API");
+        Equal("private  5", string.Join(" ", Websites.Row(Websites.Private, 5).Values), "a private window has no name");
+
         // ---- the idle clock
         var t0 = new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc);
         Equal(t0.AddMinutes(1), IdleClock.IdleSince(t0, t0.AddMinutes(1)), "an exemption pushes idle later");

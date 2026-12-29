@@ -33,7 +33,7 @@ namespace GoodErpTimer
     internal sealed class Api
     {
         /// <summary>One number for the window, the file's name and details and the server. Raise it with every build given to staff.</summary>
-        public const string Version = "1.6.2";
+        public const string Version = "1.7.0";
 
         private readonly HttpClient http;
 

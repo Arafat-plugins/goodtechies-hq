@@ -38,6 +38,7 @@ echo [2/2] %EXE%...
   -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll ^
   -r:System.Net.Http.dll -r:System.Web.Extensions.dll -r:System.Security.dll -r:System.Xaml.dll ^
   -r:PresentationFramework.dll -r:PresentationCore.dll -r:WindowsBase.dll ^
+  -r:UIAutomationClient.dll -r:UIAutomationTypes.dll ^
   src\*.cs
 if errorlevel 1 exit /b 1
 echo [ok] dist\%EXE%

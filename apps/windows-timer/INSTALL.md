@@ -1,7 +1,7 @@
 # goodERP Timer for Windows — install (for remote employees)
 
 1. Get the **goodERP-Timer** file from your administrator; its name ends with the version, for example
-   **goodERP-Timer-1.6.2.exe**. Put it in your **Documents** folder (not Downloads,
+   **goodERP-Timer-1.7.0.exe**. Put it in your **Documents** folder (not Downloads,
    which gets cleaned) and double-click it.
 2. Windows may say "Windows protected your PC". Click **More info → Run anyway**. (The app is not sold
    in a store, so Windows does not know it yet.)
@@ -20,7 +20,7 @@
    - **End day** when you finish.
    A green dot on the tray icon means working, amber means on a break. While the timer runs its time stays on
    the Windows taskbar, also when you close the window; point at it to see the task. **Activity** shows your day.
-   The version (for example v1.6.1) is at the top right of the window.
+   The version (for example v1.7.0) is at the top right of the window.
 
 **A new version:** put the new file in **Documents** and double-click it. It closes the old one, stays connected and starts with
 Windows from then on; your running timer goes on. Then delete the old file.
@@ -28,9 +28,11 @@ Windows from then on; your running timer goes on. Then delete the old file.
 The app, the website and the Chrome extension are **one timer**: start it in any of them.
 
 **What it records while the timer runs:** the name of the program in front (for example Microsoft Word),
+the name of the website in front in Chrome, Edge and Brave (for example docs.google.com),
 whether the keyboard or mouse is in use, whether sound or a video is playing, whether the microphone is on, and
 how busy the open programs keep the computer. It
-never records window titles, file names or what you type.
+never records the page's address, window titles, file names or what you type. For a private (Incognito) window it says only
+"Private window". Websites in other browsers, such as Firefox, are not recorded.
 
 **To delete a program or website** from your day: **Activity** → the bin beside it (or goodERP → **Time → My activity**).
 Its name is removed for good and your work time stays the same. Your administrator sees that something was deleted, not

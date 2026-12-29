@@ -161,11 +161,11 @@ Nothing is stored for a paused or stopped entry (`409 entry_not_running`).
 `apps/windows-timer/` uses this same API. Pairing sends `client: "desktop"` (the device's `kind` is
 `desktop`); heartbeats send `client: "desktop"` and each sample may carry **`programs`**:
 `[{ "name": "Microsoft Word", "seconds": 40 }]` — at most 20, `seconds` 0–60, `name` ≤ 80 characters
-matching `^[\p{L}\p{N}][\p{L}\p{N} .,&+()'\-_]{0,79}$` (no `\`, `/`, `:` — never a path or a window title). The
-desktop app sends `sites: []`. Stored in `activity_programs` (`time_entry_id, minute_at, program` unique),
+matching `^[\p{L}\p{N}][\p{L}\p{N} .,&+()'\-_]{0,79}$` (no `\`, `/`, `:` — never a path or a window title). Since
+1.7.0 it also fills `sites` (§5, the same rules) for Chrome, Edge and Brave; older copies send `sites: []`. Programs are stored in `activity_programs` (`time_entry_id, minute_at, program` unique),
 pruned with the rest. **Ownership:** `desktop` and `extension` both beat `web`; between the two, the busier
-state of a minute stands (`call > media > active > idle`), and each client's breakdown — sites, programs —
-is kept, never erased by the other. The entry's `activity_source` is the best client seen (`desktop >
+state of a minute stands (`call > media > active > idle`), the programs are the
+desktop app's, and a minute keeps one `sites` breakdown: the one with more seconds of named websites (decision 13-17). The entry's `activity_source` is the best client seen (`desktop >
 extension > web`). The state carries `activity.desktop_alive` (a desktop heartbeat in the last 150 s); the
 extension then leaves the idle prompt to the app.
 

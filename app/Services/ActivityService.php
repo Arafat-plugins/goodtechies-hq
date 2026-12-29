@@ -96,11 +96,13 @@ class ActivityService
                     continue;
                 }
 
-                // Each client owns its own breakdown: the extension the websites, the desktop app the
-                // programs. Neither erases the other's.
+                // The programs are the desktop app's alone. The websites come from either client (decision
+                // 13-17), and a minute has one breakdown, never the two added together.
                 if ($source === self::SOURCE_DESKTOP) {
                     $this->replacePrograms($entry, $minute, $sample['programs'] ?? []);
-                } else {
+                }
+
+                if ($this->namesMoreOfTheMinute($entry, $minute, $sample['sites'] ?? [])) {
                     $this->replaceSites($entry, $minute, $sample['sites'] ?? []);
                 }
                 $accepted++;
@@ -302,6 +304,37 @@ class ActivityService
                 'updated_at' => $stamp,
             ], array_keys($rows), array_values($rows)));
         }
+    }
+
+    /**
+     * Do these sites say more about the minute than what is stored? The extension sees one browser and
+     * the desktop app several, so the breakdown with more named website time stands, whichever came first.
+     *
+     * @param  list<array{kind: string, host: string|null, seconds: int}>  $sites
+     */
+    private function namesMoreOfTheMinute(TimeEntry $entry, Carbon $minute, array $sites): bool
+    {
+        if ($sites === []) {
+            return false;
+        }
+
+        $stored = ActivitySite::query()
+            ->where('time_entry_id', $entry->getKey())
+            ->where('minute_at', $minute)
+            ->get(['kind', 'seconds']);
+
+        if ($stored->isEmpty()) {
+            return true;
+        }
+
+        $named = array_sum(array_map(
+            fn (array $site): int => $site['kind'] === SiteKind::Site->value ? (int) $site['seconds'] : 0,
+            $sites,
+        ));
+
+        return $named > (int) $stored->toBase()
+            ->filter(fn (ActivitySite $site): bool => $site->kind === SiteKind::Site)
+            ->sum('seconds');
     }
 
     /**

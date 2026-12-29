@@ -48,6 +48,8 @@ namespace GoodErpTimer
         // The minute being measured.
         private DateTime minuteUtc;
         private readonly Dictionary<string, int> programSeconds = new Dictionary<string, int>();
+        private readonly Dictionary<string, int> siteSeconds = new Dictionary<string, int>();
+        private readonly Browser browser = new Browser();
         private bool hadInput;
         private bool hadMedia;
         private bool hadProgram;
@@ -113,6 +115,7 @@ namespace GoodErpTimer
             if (store.Paired)
             {
                 var sync = Sync();
+                TellWebsites();
             }
             else
             {
@@ -615,6 +618,7 @@ namespace GoodErpTimer
                     programSeconds.TryGetValue(name, out s);
                     programSeconds[name] = s + 1;
                 }
+                browser.Count(name, siteSeconds);
             }
 
             if (idleSinceUtc == null && IdleClock.PromptDue(now, idleBegins, locked))
@@ -628,6 +632,7 @@ namespace GoodErpTimer
         private void ResetMinute()
         {
             programSeconds.Clear();
+            siteSeconds.Clear();
             hadInput = false;
             hadMedia = false;
             hadProgram = false;
@@ -649,13 +654,14 @@ namespace GoodErpTimer
             var programs = Classifier.Programs(minuteState, programSeconds)
                 .Select(p => (object)new Dictionary<string, object> { { "name", p.Key }, { "seconds", p.Value } })
                 .ToArray();
+            var sites = Classifier.Programs(minuteState, siteSeconds).Select(p => (object)Websites.Row(p.Key, p.Value)).ToArray();
 
             queue.Add(entryId, new Dictionary<string, object>
             {
                 { "minute", Times.Iso(minute) },
                 { "state", minuteState },
                 { "call_source", Classifier.CallSource(minuteState, hadMeeting) },
-                { "sites", new object[0] },
+                { "sites", sites },
                 { "programs", programs },
             });
             store.SaveQueue(queue);
@@ -1098,7 +1104,9 @@ namespace GoodErpTimer
             store.Save();
             Store.StartsWithWindows = true;
             AdoptState(Json.Obj(res.Data, "state"));
-            Balloon("goodERP Timer is connected", "Start a timer here, on the goodERP website or in the extension — it is the same timer.");
+            store.ToldWebsites = true;
+            store.Save();
+            Balloon("goodERP Timer is connected", "Start a timer here, on the goodERP website or in the extension — it is the same timer. While it runs it records the program and the website name in front.");
             var t = LoadTasks(true);
             Render();
             return null;
@@ -1151,6 +1159,17 @@ namespace GoodErpTimer
         {
             await Flush();
             await Sync();
+        }
+
+        /// <summary>Somebody who already used the app is told once that it now records website names too (decision 13-17).</summary>
+        private void TellWebsites()
+        {
+            if (!store.ToldWebsites)
+            {
+                store.ToldWebsites = true;
+                store.Save();
+                Balloon("New in goodERP Timer " + Api.Version, "While your timer runs, it also records the website name in Chrome, Edge and Brave (for example docs.google.com). Never the page address.");
+            }
         }
 
         private void Balloon(string title, string text)
