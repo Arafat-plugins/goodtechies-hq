@@ -1827,8 +1827,11 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
 - **Notifications with the app closed:** not fixable in this app. That is push, and push needs Apple's paid account.
 - Checked in Chrome at 390 x 763: slides by 0 instead of 81, light and dark. UI tests 9 and 10 are new; the workflow now
   builds on the Intel Macs and prints a failed test's reason on the run's page.
-- On 28 Dec the small and the large simulated iPhone passed; the **iPad failed** and the reason is not known yet.
-- **Not yet:** 1.2.0 compiled or run (needs a push).
+- Built on GitHub (run 52459981163); the file is `Claude outputs/goodERP-iPhone-1.2.0.ipa`. On the small simulated iPhone the
+  page height, the notifications and the swipe on the live site (dark) passed. The one failure was the swipe on our own test
+  page, which iOS gives no history; that test is gone and the live one also checks a short swipe (not run yet).
+- The iPad failed one check on 28 Dec (a download did not open the share sheet) and passed it on 29 Dec.
+- **Not yet:** a real iPhone.
 
 ## Deferred polish
 
