@@ -219,24 +219,9 @@ final class GoodErpUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.85)))
     }
 
-    /// Swipe from the left edge goes back; a short one does nothing.
-    func test10_SwipeFromTheEdgeGoesBack() {
-        let app = launch(testPage: true)
-        let web = page(app)
-        button(web, "Open another screen").tap()
-        expectResult(web, "screen number 1")
-        button(web, "Open another screen").tap()
-        expectResult(web, "screen number 2")
-        swipe(app, from: 0.002, to: 0.08)
-        sleep(1)
-        expectResult(web, "screen number 2")
-        swipe(app, from: 0.002, to: 0.7)
-        expectResult(web, "back on 1")
-    }
-
-    /// The same on goodERP itself, which changes screens without loading a page — in dark mode, where
-    /// iOS's own gesture showed a white sheet (13-16).
-    func test11_SwipeBackAndForwardOnTheLiveSite() {
+    /// Swipe from an edge goes back or forward, a short one does nothing (13-16). On goodERP itself, in dark
+    /// mode: iOS gives the test page, loaded from a string, no history to go back in.
+    func test10_SwipeBackAndForwardOnTheLiveSite() {
         setDark(true)
         let app = launch(testPage: false)
         XCTAssertTrue(signInPage(app))
@@ -245,6 +230,9 @@ final class GoodErpUITests: XCTestCase {
         let back = web.links["Back to sign in"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 30), "the link did not open the reset page")
         snap("20 before swiping back (dark)")
+        swipe(app, from: 0.002, to: 0.08)
+        sleep(2)
+        XCTAssertTrue(back.exists, "a short swipe left the page")
         swipe(app, from: 0.002, to: 0.7)
         XCTAssertTrue(web.buttons["Sign in"].firstMatch.waitForExistence(timeout: 20), "swiping back did not return to the sign-in page")
         snap("21 after swiping back (dark)")
