@@ -53,7 +53,42 @@ const balanceText = (balance: string): string =>
             </p>
 
             <template v-else>
-                <div class="min-w-0 overflow-x-auto">
+                <!-- On a phone, a card each: five columns hid what is owed past the edge (decision 13-18). -->
+                <ul class="flex min-w-0 list-none flex-col divide-y divide-border/60 sm:hidden">
+                    <li v-for="row in visibleRows" :key="row.project.id" class="flex min-w-0 flex-col gap-2 py-3 first:pt-0">
+                        <div class="min-w-0 text-sm">
+                            <p class="font-medium break-words">{{ row.project.name }}</p>
+                            <p class="text-xs break-words text-muted-foreground">
+                                {{ row.project.domain ?? 'No domain' }} · {{ row.type_label }}
+                            </p>
+                        </div>
+                        <dl class="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                            <dt class="text-muted-foreground">Expected</dt>
+                            <dd class="text-right tabular-nums">
+                                {{ row.expected_bdt === null ? '—' : money(row.expected_bdt) }}
+                                <span v-if="original(row.expected, row.currency)" class="block text-xs text-muted-foreground">
+                                    {{ original(row.expected, row.currency) }}
+                                </span>
+                            </dd>
+                            <dt class="text-muted-foreground">Received</dt>
+                            <dd class="text-right tabular-nums">{{ money(row.received_bdt) }}</dd>
+                            <dt class="text-muted-foreground">Outstanding</dt>
+                            <dd class="text-right tabular-nums">{{ outstandingText(row.outstanding_bdt) }}</dd>
+                        </dl>
+                    </li>
+                    <li class="flex min-w-0 flex-col gap-2 pt-3 text-sm font-medium">
+                        <p>{{ hiddenCount > 0 ? 'Total, all projects' : 'Total' }}</p>
+                        <dl class="grid grid-cols-2 gap-x-3 gap-y-1">
+                            <dt>Expected</dt>
+                            <dd class="text-right tabular-nums">{{ money(earnings.totals.expected) }}</dd>
+                            <dt>Received</dt>
+                            <dd class="text-right tabular-nums">{{ money(earnings.totals.received) }}</dd>
+                            <dt>Outstanding</dt>
+                            <dd class="text-right tabular-nums">{{ outstandingText(earnings.totals.outstanding) }}</dd>
+                        </dl>
+                    </li>
+                </ul>
+                <div class="min-w-0 overflow-x-auto max-sm:hidden">
                     <table class="w-full text-sm">
                         <caption class="sr-only">
                             Projects, expected against received this month, and what is still owed.
@@ -137,7 +172,28 @@ const balanceText = (balance: string): string =>
 
             <div v-if="earnings.contracts.length" class="flex min-w-0 flex-col gap-2">
                 <h3 class="text-sm font-medium">One-time contracts</h3>
-                <div class="min-w-0 overflow-x-auto">
+                <ul class="flex min-w-0 list-none flex-col divide-y divide-border/60 sm:hidden">
+                    <li v-for="contract in earnings.contracts" :key="contract.project.id" class="flex min-w-0 flex-col gap-2 py-3 first:pt-1">
+                        <div class="min-w-0 text-sm">
+                            <p class="font-medium break-words">{{ contract.project.name }}</p>
+                            <p class="text-xs break-words text-muted-foreground">{{ contract.project.domain ?? 'No domain' }}</p>
+                        </div>
+                        <dl class="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                            <dt class="text-muted-foreground">Price</dt>
+                            <dd class="text-right tabular-nums">
+                                {{ money(contract.price_bdt) }}
+                                <span v-if="original(contract.price, contract.currency)" class="block text-xs text-muted-foreground">
+                                    {{ original(contract.price, contract.currency) }}
+                                </span>
+                            </dd>
+                            <dt class="text-muted-foreground">Received to date</dt>
+                            <dd class="text-right tabular-nums">{{ money(contract.received_to_date_bdt) }}</dd>
+                            <dt class="text-muted-foreground">Balance</dt>
+                            <dd class="text-right tabular-nums">{{ balanceText(contract.balance_bdt) }}</dd>
+                        </dl>
+                    </li>
+                </ul>
+                <div class="min-w-0 overflow-x-auto max-sm:hidden">
                     <table class="w-full text-sm">
                         <caption class="sr-only">One-time contracts: price against everything received to date</caption>
                         <thead>

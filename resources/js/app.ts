@@ -14,7 +14,8 @@ import {
     TOO_LARGE_TEXT,
     type UserVisit,
 } from '@/lib/net';
-import { forgetThisDevice, refreshSubscription } from '@/lib/push';
+import { followKeyboard } from '@/lib/phoneKeyboard';
+import { forgetThisDevice, inIphoneApp, refreshSubscription } from '@/lib/push';
 import { noteRefusedVisit, reportStatus, trackVisitFinish, trackVisitStart } from '@/lib/session';
 import { trackInputModality } from '@/lib/inputModality';
 import {
@@ -43,6 +44,10 @@ import { isVersionAnswer, markNewVersion } from '@/lib/version';
  * time it is called; the first page's title is server-rendered in app.blade.php anyway.
  */
 let appName = 'goodERP';
+
+if (inIphoneApp()) {
+    followKeyboard();
+}
 
 /**
  * Session expiry (reliability slice 1), registered once for the whole app. A 401 or 419 on any

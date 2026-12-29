@@ -146,17 +146,17 @@ export const adminNav: NavGroup[] = [
             // Part D §2's own six names, pointed at the reports they name. A row here is a
             // `ReportKey`'s address — `/admin/reports/<key>` — and not a screen of its own:
             // all sixteen are one page component, so these are deep links into it.
-            { label: 'Task', href: '/admin/reports/task', icon: ClipboardCheck },
-            { label: 'Employee', href: '/admin/reports/employee-work', icon: BriefcaseBusiness },
-            { label: 'Project', href: '/admin/reports/project', icon: FolderKanban },
-            { label: 'Time', href: '/admin/reports/time', icon: Clock },
-            { label: 'Attendance', href: '/admin/reports/attendance', icon: CalendarCheck },
+            { label: 'Task', title: 'Task report', href: '/admin/reports/task', icon: ClipboardCheck },
+            { label: 'Employee', title: 'Employee report', href: '/admin/reports/employee-work', icon: BriefcaseBusiness },
+            { label: 'Project', title: 'Project report', href: '/admin/reports/project', icon: FolderKanban },
+            { label: 'Time', title: 'Time report', href: '/admin/reports/time', icon: Clock },
+            { label: 'Attendance', title: 'Attendance report', href: '/admin/reports/attendance', icon: CalendarCheck },
             // Part D §2 defines Performance as the PROJECT-level report — estimated vs
             // tracked hours, completion rate, overdue rate, **never per person** (spec §30
             // forbids scoring). It was the one row that kept its phase marker through the
             // first Reports slice, because a menu entry with no builder is a 500 with a label
             // on it; the second slice gave it a `ReportKey` case, so it is a link now.
-            { label: 'Performance', href: '/admin/reports/performance', icon: Gauge },
+            { label: 'Performance', title: 'Performance report', href: '/admin/reports/performance', icon: Gauge },
         ],
     },
     {

@@ -105,6 +105,13 @@ useLiveProps(['queue', 'queue_total', 'flagged', 'decided'], { intervalMs: ATTEN
  * partial reload of this one prop. The server resolves only `working_now` for it.
  */
 useLiveTaskProps(['working_now'], { accept: workingNowPing });
+
+const SHORT = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/** `2026-12-29` → "Tue 29 Dec", what fits between the arrows on a phone. */
+function shortDate(value: string): string {
+    return SHORT.format(new Date(`${value}T00:00:00Z`)).replace(',', '');
+}
 </script>
 
 <template>
@@ -124,6 +131,7 @@ useLiveTaskProps(['working_now'], { accept: workingNowPing });
         <!-- Polish 007: the day (with its month) between the arrows, at the start of the page. -->
         <DateStepper
             :label="`${date.label} · week of ${week.label}`"
+            :short-label="shortDate(date.value)"
             :previous-href="adminTimeRoutes.index(date.previous)"
             :next-href="adminTimeRoutes.index(date.next)"
             :today-href="date.value !== date.today ? adminTimeRoutes.index() : null"

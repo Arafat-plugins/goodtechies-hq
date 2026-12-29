@@ -137,7 +137,7 @@ const viewerId = computed(() => page.props.auth.user?.id ?? null);
  * the chat background runs to the edges, and the composer sits on the bottom edge.
  */
 const fill =
-    '-mx-4 -mt-3 -mb-4 gap-0 h-[calc(100dvh-3.5rem-var(--timer-dock-h,0px))]';
+    '-mx-4 -mt-3 mb-[calc(-1*var(--main-end))] gap-0 h-[calc(100dvh-3.5rem-var(--timer-dock-h,0px))]';
 const flatCard = 'h-full rounded-none border-0 shadow-flat';
 
 const activeId = computed(() => props.active?.conversation_id ?? null);
@@ -631,7 +631,7 @@ const activeLine = computed(() =>
                             side and bottom spacing (above a phone's gesture bar).
                         -->
                         <div
-                            class="flex min-h-0 min-w-0 flex-1 flex-col [&_[role=log]]:rounded-none [&_[role=log]]:px-3 lg:[&_[role=log]]:px-6 [&_[data-testid=message-thread]]:gap-0 [&_[data-testid=message-thread]_form]:px-3 [&_[data-testid=message-thread]_form]:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:[&_[data-testid=message-thread]_form]:px-6"
+                            class="flex min-h-0 min-w-0 flex-1 flex-col [&_[role=log]]:rounded-none [&_[role=log]]:px-3 lg:[&_[role=log]]:px-6 [&_[data-testid=message-thread]]:gap-0 [&_[data-testid=message-thread]_form]:px-3 [&_[data-testid=message-thread]_form]:pb-[max(0.75rem,var(--home-bar))] lg:[&_[data-testid=message-thread]_form]:px-6"
                         >
                             <!--
                                 `max-h-none` is this page taking responsibility for the

@@ -161,7 +161,7 @@ defineProps<{
                                             <th scope="col" class="px-3 py-2 text-right font-medium text-muted-foreground">
                                                 Base
                                             </th>
-                                            <th scope="col" class="py-2 pl-3 text-left font-medium text-muted-foreground">
+                                            <th scope="col" class="py-2 pl-3 text-left font-medium text-muted-foreground max-sm:hidden">
                                                 Set by
                                             </th>
                                             <th scope="col" class="w-10 py-2 pl-3">
@@ -173,11 +173,15 @@ defineProps<{
                                         <tr v-for="row in employee.history" :key="row.id" class="border-b border-border/60">
                                             <th scope="row" class="py-2 pr-3 text-left font-normal whitespace-nowrap">
                                                 {{ formatEffectiveDate(row.effective_from) }}
+                                                <!-- The "Set by" column, under the date where four do not fit. -->
+                                                <span class="block text-xs whitespace-normal text-muted-foreground sm:hidden">
+                                                    Set by {{ row.set_by ?? 'Unknown' }}
+                                                </span>
                                             </th>
                                             <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap">
                                                 {{ formatMoney(row.base_salary, currency) }}
                                             </td>
-                                            <td class="py-2 pl-3 text-muted-foreground">{{ row.set_by ?? 'Unknown' }}</td>
+                                            <td class="py-2 pl-3 text-muted-foreground max-sm:hidden">{{ row.set_by ?? 'Unknown' }}</td>
                                             <td class="py-1 pl-3 text-right">
                                                 <SalaryDeleteButton :row="row" :employee-name="employee.name" :currency="currency" />
                                             </td>

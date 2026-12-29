@@ -120,8 +120,8 @@ const STATE_STATUS: Record<ActivitySession['state'], StatusKey> = {
                             </TableHeader>
                             <TableBody>
                                 <TableRow v-for="session in activity.sessions" :key="session.id">
-                                    <TableCell class="whitespace-nowrap tabular-nums">{{ span(session) }}</TableCell>
-                                    <TableCell class="min-w-0">
+                                    <TableCell class="align-top tabular-nums max-sm:whitespace-normal">{{ span(session) }}</TableCell>
+                                    <TableCell class="min-w-0 align-top whitespace-normal">
                                         <div class="flex min-w-0 flex-wrap items-center gap-2">
                                             <span class="font-medium break-words">{{ entryTaskName(session.task) }}</span>
                                             <span v-if="session.project" class="text-muted-foreground">{{ session.project.name }}</span>
@@ -129,7 +129,7 @@ const STATE_STATUS: Record<ActivitySession['state'], StatusKey> = {
                                             <Badge v-if="!session.has_activity_data" variant="outline">No activity data</Badge>
                                         </div>
                                     </TableCell>
-                                    <TableCell class="text-right tabular-nums">{{ formatDuration(session.elapsed_seconds) }}</TableCell>
+                                    <TableCell class="text-right align-top tabular-nums">{{ formatDuration(session.elapsed_seconds) }}</TableCell>
                                 </TableRow>
                             </TableBody>
                         </Table>

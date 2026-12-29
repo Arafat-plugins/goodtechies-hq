@@ -108,7 +108,9 @@ function hrefFor(view: TaskView): string {
             :aria-current="view.key === current ? 'page' : undefined"
             :class="
                 cn(
-                    'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm whitespace-nowrap transition-colors',
+                    'h-8 items-center gap-1.5 rounded-md px-3 text-sm whitespace-nowrap transition-colors',
+                    // A Gantt needs 768 px (TaskGantt) and sends a phone back to the List.
+                    view.key === 'gantt' ? 'hidden md:inline-flex' : 'inline-flex',
                     'outline-none focus-visible:ring-3 focus-visible:ring-ring',
                     view.key === current
                         ? 'bg-card font-medium text-foreground shadow-raised'

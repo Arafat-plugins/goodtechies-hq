@@ -36,8 +36,17 @@ export function pathOf(url: string): string {
     return url.split(/[?#]/)[0] ?? url;
 }
 
+/** Does the URL carry every query value this row's own link names? A row without a query always fits. */
+function queryFits(url: string, href: string | undefined): boolean {
+    const wanted = new URLSearchParams((href ?? '').split('?')[1] ?? '');
+    const has = new URLSearchParams(url.split('#')[0]!.split('?')[1] ?? '');
+
+    return [...wanted].every(([key, value]) => has.get(key) === value);
+}
+
 /**
- * The deepest live nav row this URL sits under. Longest href wins, so `/admin/projects/1`
+ * The deepest live nav row this URL sits under. A row that names a query (`Users & Roles` is the
+ * Employees list with `?view=access`) is matched on it, or the page wears the other row's name. Longest href wins, so `/admin/projects/1`
  * would prefer a future `/admin/projects/1/tasks` row over `/admin/projects`.
  */
 export function matchNavItem(groups: NavGroup[], url: string): NavMatch | null {
@@ -48,7 +57,9 @@ export function matchNavItem(groups: NavGroup[], url: string): NavMatch | null {
         for (const item of group.items) {
             // activePrefix, not href: the Tasks row points at the Board but owns the List and
             // the Calendar too, and a breadcrumb on those must still find it.
-            if (!isLiveItem(item) || !isActiveItem(path, item)) {
+            const claim = { ...item, href: pathOf(item.href ?? '') || undefined };
+
+            if (!isLiveItem(item) || !isActiveItem(path, claim) || !queryFits(url, item.href)) {
                 continue;
             }
 
@@ -173,10 +184,10 @@ export function buildBreadcrumbs(
         crumbs.push({ label: groupLabel });
     }
 
-    crumbs.push({ label: match.item.label, href: match.item.href });
+    crumbs.push({ label: match.item.title ?? match.item.label, href: match.item.href });
 
     const trailing =
-        options.trailing?.trim() || trailingCrumb(url, match.item.href!, options.pageProps);
+        options.trailing?.trim() || trailingCrumb(url, pathOf(match.item.href!), options.pageProps);
 
     if (trailing) {
         crumbs.push({ label: trailing });

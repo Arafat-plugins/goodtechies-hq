@@ -43,7 +43,7 @@ onBeforeUnmount(() => {
     <div
         :class="
             claimedActions || claimedTools
-                ? [props.inline ? '' : 'ml-auto', 'flex shrink-0 flex-wrap items-center justify-end gap-2']
+                ? [props.inline ? '' : 'ml-auto', 'flex min-w-0 flex-wrap items-center justify-end gap-2']
                 : 'hidden'
         "
     >

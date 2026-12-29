@@ -4,7 +4,8 @@ import { Gift, Plus } from '@lucide/vue';
 import { computed, ref, useId } from 'vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import PageShell from '@/Components/PageShell.vue';
-import { formatMoney, payrollRoutes } from '@/Components/Payroll/payroll';
+import { formatMoney, formatMonthValue, payrollRoutes } from '@/Components/Payroll/payroll';
+import { formatEffectiveDate } from '@/Components/Payroll/payslip';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
@@ -410,7 +411,7 @@ function submitApprove(): void {
                     </NativeSelect>
                 </div>
                 <div class="flex min-w-0 flex-col gap-1">
-                    <Label :for="`${ids}-f-month`" class="text-xs text-muted-foreground">Month</Label>
+                    <Label :for="`${ids}-f-month`" class="text-xs text-muted-foreground">{{ filterMonth ? 'Month' : 'Month (any)' }}</Label>
                     <Input :id="`${ids}-f-month`" v-model="filterMonth" type="month" class="h-9 w-44" @change="applyFilters" />
                 </div>
                 <Button v-if="hasFilters" type="button" variant="ghost" size="sm" @click="clearFilters">Clear filters</Button>
@@ -458,12 +459,12 @@ function submitApprove(): void {
                                     </span>
                                 </td>
                                 <td class="px-3 py-3 text-right tabular-nums">{{ formatMoney(bonus.amount, bonus.currency) }}</td>
-                                <td class="px-3 py-3 tabular-nums">{{ bonus.payment_date }}</td>
+                                <td class="px-3 py-3 tabular-nums">{{ formatEffectiveDate(bonus.payment_date) }}</td>
                                 <td class="px-3 py-3"><Badge :variant="badgeVariant(bonus.status)">{{ bonus.status_label }}</Badge></td>
                                 <td class="px-3 py-3">
                                     <span v-if="bonus.payout === 'separate'">Separate</span>
                                     <Link v-else-if="bonus.period" :href="payrollRoutes.show(bonus.period.id)" class="text-primary underline-offset-4 hover:underline">
-                                        {{ bonus.period.month }}
+                                        {{ formatMonthValue(bonus.period.month) }}
                                     </Link>
                                     <span v-else class="text-muted-foreground">—</span>
                                 </td>
@@ -495,12 +496,12 @@ function submitApprove(): void {
                             <dt class="text-muted-foreground">Amount</dt>
                             <dd class="text-right tabular-nums">{{ formatMoney(bonus.amount, bonus.currency) }}</dd>
                             <dt class="text-muted-foreground">Payment date</dt>
-                            <dd class="text-right tabular-nums">{{ bonus.payment_date }}</dd>
+                            <dd class="text-right tabular-nums">{{ formatEffectiveDate(bonus.payment_date) }}</dd>
                             <dt class="text-muted-foreground">Payroll month</dt>
                             <dd class="text-right">
                                 <span v-if="bonus.payout === 'separate'">Separate</span>
                                 <Link v-else-if="bonus.period" :href="payrollRoutes.show(bonus.period.id)" class="text-primary underline-offset-4 hover:underline">
-                                    {{ bonus.period.month }}
+                                    {{ formatMonthValue(bonus.period.month) }}
                                 </Link>
                                 <span v-else class="text-muted-foreground">—</span>
                             </dd>

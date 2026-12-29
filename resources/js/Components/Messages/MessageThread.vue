@@ -3024,7 +3024,7 @@ const isAnnouncements = computed(() => thread.value.type === 'announcement');
                     cn(
                         'flex min-w-0 shrink-0 flex-col gap-2',
                         composerPinned
-                            ? 'absolute inset-x-0 bottom-0 z-10 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]'
+                            ? 'absolute inset-x-0 bottom-0 z-10 border-t bg-background px-4 pt-3 pb-[max(0.75rem,var(--home-bar))]'
                             : 'border-t pt-3',
                     )
                 "

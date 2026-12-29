@@ -118,12 +118,13 @@ function show(): void {
     <div
         v-if="canTrack"
         ref="dock"
+        data-timer-dock
         :class="['sticky bottom-0 z-20 min-w-0', { 'max-lg:hidden': onMessages }]"
     >
         <section
             v-if="visible"
             aria-label="Timer"
-            class="border-t bg-card px-4 py-3 shadow-raised md:px-6"
+            class="border-t bg-card px-4 pt-3 pb-[max(0.75rem,var(--home-bar))] shadow-raised md:px-6"
         >
             <div class="mx-auto flex w-full max-w-screen-2xl min-w-0 items-start gap-4">
                 <TimerControls variant="bar" :tasks="timer.tasks.value" class="flex-1" />

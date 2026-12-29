@@ -1844,6 +1844,18 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
 - Self-test 136. **Not yet:** a whole day on a staff PC. Firefox and web apps in their own window are not read.
 - Deploy, then give remote staff `goodERP-Timer-1.7.0.exe`. An older copy goes on sending programs only.
 
+### The CEO's iPhone test: 15 points — 29 Dec 2026 (decision 13-18)
+
+- The list and what was done for each: decision 13-18. No migration. Points 1-10 and 12-15 come with a deploy; 11 (the empty strip at
+  the bottom) needs app **1.3.0**.
+- Seen in Chrome at 390 x 797, dark, with a 34 px home bar made up: 15 screens, nothing cut off or sliding sideways; chat, timer bar,
+  menu, search and the New task form keep above the bar.
+- Tests: page tests 153; bell, messages, live updates, push, meetings pass. Failing before this change too: Finance 9 (checked with the
+  old bell code), Payroll 1, Surfaces `workingNow`.
+- **Not yet:** the date boxes on iOS itself (Chrome draws its own), and app 1.3.0 compiled or run (needs a push).
+- For the client: calendar weeks from Monday or Sunday (Time and Timesheet use Sunday); September payroll still Draft; two contracts at
+  BDT 500 and BDT 100; an admin's day starting 01:00; bonuses "kj" and "Weeding Gift"; 2 December marked Late at 9:14.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

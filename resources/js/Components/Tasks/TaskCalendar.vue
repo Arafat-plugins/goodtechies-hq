@@ -78,6 +78,7 @@ import { computed, ref, watch } from 'vue';
 import { useLiveTaskProps } from '@/Components/Realtime/reload';
 import EmptyState from '@/Components/EmptyState.vue';
 import { statusToneClass } from '@/Components/StatusBadge.vue';
+import TaskCalendarPhone from '@/Components/Tasks/TaskCalendarPhone.vue';
 import TaskFilterBar, { taskFiltersActive } from '@/Components/Tasks/TaskFilterBar.vue';
 import type { TaskFilters, TaskNamedRef, TaskOption, TaskTag } from '@/Components/Tasks/TaskList.vue';
 import type { TaskSurface } from '@/Components/Tasks/taskDetail';
@@ -543,13 +544,18 @@ const handleTitle = computed(() =>
             />
         </div>
 
-        <!--
-            Seven columns do not fit on a phone at a size anybody can read, so the grid keeps a
-            floor and its container scrolls sideways — the same answer the Board gives, rather
-            than a second layout that would have to be kept in step with this one. The page
-            itself does not scroll sideways.
-        -->
-        <div class="-mx-4 overflow-x-auto px-4 pb-2" :aria-busy="busyId !== null || undefined">
+        <!-- Seven columns of names do not fit on a phone: it has its own month (decision 13-18). -->
+        <TaskCalendarPhone
+            class="md:hidden"
+            :weekdays="WEEKDAYS"
+            :days="weeks.flatMap((week) => week.days)"
+            :tasks="calendar.tasks"
+            :today="today"
+            @open="openTask"
+        />
+
+        <!-- The grid keeps a floor under its columns and scrolls inside itself, never the page. -->
+        <div class="-mx-4 overflow-x-auto px-4 pb-2 max-md:hidden" :aria-busy="busyId !== null || undefined">
             <div class="min-w-2xl overflow-hidden rounded-xl border bg-card shadow-raised">
                 <div class="grid grid-cols-7 border-b bg-muted">
                     <div
@@ -708,7 +714,7 @@ const handleTitle = computed(() =>
             </div>
         </div>
 
-        <p class="text-xs text-muted-foreground">
+        <p class="text-xs text-muted-foreground max-md:hidden">
             <template v-if="canPlan">
                 Drag a bar to move it, or either end to change one date. A bar with a chevron runs on past this
                 window. Dates can also be typed on the task itself.

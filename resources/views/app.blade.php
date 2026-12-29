@@ -2,7 +2,8 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}"@if (in_array(auth()->user()?->theme, ['light', 'dark', 'system'], true)) data-theme="{{ auth()->user()->theme }}"@endif>
     <head>
         <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        {{-- The iPhone app draws the page under the home bar and has to know its height (decision 13-18). --}}
+        <meta name="viewport" content="width=device-width, initial-scale=1{{ str_contains((string) request()->userAgent(), 'goodERP-iOS/') ? ', viewport-fit=cover' : '' }}">
 
         <title inertia>{{ config('app.name', 'goodERP') }}</title>
 

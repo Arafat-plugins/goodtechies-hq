@@ -39,10 +39,10 @@ const priority = computed(() => priorityMark(props.row.priority));
 
 /**
  * When it last happened, not when the group started: a busy thread that grew a minute ago is a
- * minute old to a reader, whatever time its first comment landed. They are the same value on
- * every ungrouped row.
+ * minute old to a reader, whatever time its first comment landed. A row for one event has one
+ * time, its own: rows read before 13-18 carry the moment they were read in `updated_at`.
  */
-const when = computed(() => props.row.updated_at ?? props.row.created_at);
+const when = computed(() => (props.row.count > 1 ? props.row.updated_at : null) ?? props.row.created_at);
 </script>
 
 <template>

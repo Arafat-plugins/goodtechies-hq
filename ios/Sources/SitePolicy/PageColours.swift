@@ -1,7 +1,7 @@
 import Foundation
 
-/// The colours at the top and the bottom edge of the page, told by the page itself, so the strips
-/// beside the clock and the home bar match it in light and dark. Plain Foundation, tested by
+/// The colour at the top edge of the page and the page's own, told by the page itself, so the strip
+/// beside the clock and what shows behind the page match it in light and dark. Plain Foundation, tested by
 /// `swift test`.
 public struct PageColours: Equatable {
     public struct Colour: Equatable {
@@ -18,7 +18,7 @@ public struct PageColours: Equatable {
 
     public var numbers: [Int] { [top.red, top.green, top.blue, bottom.red, bottom.green, bottom.blue] }
 
-    /// Six numbers from 0 to 255: red, green, blue of the top, then of the bottom.
+    /// Six numbers from 0 to 255: red, green, blue of the top, then of the page.
     public init?(message: [Any]) {
         let numbers = message.compactMap { ($0 as? NSNumber)?.intValue }
         guard numbers.count == 6, message.count == 6, numbers.allSatisfy({ (0...255).contains($0) }) else { return nil }
@@ -26,15 +26,15 @@ public struct PageColours: Equatable {
         bottom = Colour(red: numbers[3], green: numbers[4], blue: numbers[5])
     }
 
-    /// Runs in the page: reads what is painted at each edge (every layer from the page up, so a see-through
+    /// Runs in the page: reads what is painted there (every layer from the page up, so a see-through
     /// bar comes out right) when a page opens, when the theme changes, and when the app comes back.
     public static let script = """
     (function () {
       var canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
       var pen = canvas.getContext('2d', { willReadFrequently: true });
       if (!pen) { return; }
-      function at(y) {
-        var layers = [], el = document.elementFromPoint(window.innerWidth / 2, y) || document.body;
+      function at(el) {
+        var layers = [];
         for (; el; el = el.parentElement) { layers.unshift(getComputedStyle(el).backgroundColor); }
         pen.fillStyle = '#fff'; pen.fillRect(0, 0, 1, 1);
         layers.forEach(function (c) { pen.fillStyle = 'transparent'; pen.fillStyle = c; pen.fillRect(0, 0, 1, 1); });
@@ -43,7 +43,7 @@ public struct PageColours: Equatable {
       var last = '';
       function tell() {
         if (!document.body || document.visibilityState === 'hidden' || document.querySelector('[role=dialog]')) { return; }
-        var now = at(1).concat(at(window.innerHeight - 2));
+        var now = at(document.elementFromPoint(window.innerWidth / 2, 1) || document.body).concat(at(document.body));
         if (String(now) === last) { return; }
         last = String(now);
         window.webkit.messageHandlers.pageColours.postMessage(now);

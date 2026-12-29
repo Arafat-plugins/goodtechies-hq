@@ -8,6 +8,8 @@ import type { Role } from '@/types';
  */
 export interface NavItem {
     label: string;
+    /** The page's name in the top bar, when the row's own is short for it ("Task" → "Task report"). */
+    title?: string;
     href?: string;
     icon: Component;
     /** Polish 077: a colour for this row's icon only (Messages wears the brand colour). */

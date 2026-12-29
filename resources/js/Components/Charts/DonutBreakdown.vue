@@ -64,6 +64,9 @@ const colourFor = (slice: DonutSlice, index: number): string =>
 const swatches = computed(() => props.data.map((slice, index) => colourFor(slice, index)));
 
 const sum = computed(() => props.data.reduce((running, slice) => running + slice.value, 0));
+/** Inside the ring only what fits there; a longer one is the chart's title already, and touched the number. */
+const ringLabel = computed(() => ((props.centerLabel?.length ?? 0) <= 12 ? props.centerLabel : undefined));
+
 const centreValue = computed(() => fmt(props.total ?? sum.value));
 
 const value = (slice: DonutSlice): number => slice.value;
@@ -122,7 +125,7 @@ const triggers = computed(() => ({
                         :corner-radius="2"
                         :pad-angle="0.02"
                         :central-label="centreValue"
-                        :central-sub-label="centerLabel"
+                        :central-sub-label="ringLabel"
                     />
                     <VisTooltip :triggers="triggers" />
                 </VisSingleContainer>

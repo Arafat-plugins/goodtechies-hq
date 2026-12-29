@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { useElementSize } from '@vueuse/core';
+import { computed, ref } from 'vue';
 import type { ActivityMinute, ActivitySession, ActivityState } from '@/Components/Activity/activity';
 import { stateClass, stateLabel } from '@/Components/Activity/activity';
 import { entryTaskName } from '@/Components/Timer/mainTimer';
@@ -100,6 +101,9 @@ const blocks = computed<Block[]>(() => {
     });
 });
 
+const box = ref<HTMLElement | null>(null);
+const { width } = useElementSize(box);
+
 const hours = computed(() => {
     if (!span.value) {
         return [];
@@ -107,7 +111,8 @@ const hours = computed(() => {
 
     const marks: { at: number; left: number; label: string }[] = [];
     const count = (span.value.to - span.value.from) / HOUR;
-    const step = count > 12 ? 2 : 1;
+    const room = width.value >= 640 ? 12 : 4;
+    const step = [1, 2, 3, 4, 6].find((hoursApart) => count / hoursApart <= room) ?? 8;
 
     for (let at = span.value.from; at <= span.value.to; at += HOUR * step) {
         marks.push({ at, left: percent(at), label: hourLabel(at) });
@@ -118,10 +123,10 @@ const hours = computed(() => {
 </script>
 
 <template>
-    <div class="flex min-w-0 flex-col gap-2">
-        <!-- At phone width the line scrolls sideways inside this box, never the page. -->
-        <div class="min-w-0 overflow-x-auto pb-1">
-            <div class="relative min-w-2xl md:min-w-0">
+    <div ref="box" class="flex min-w-0 flex-col gap-2">
+        <!-- The whole day at every width: the end of a scrolled line looked like the end of the day. -->
+        <div class="min-w-0 pb-1">
+            <div class="relative">
                 <!-- Hour grid lines behind the track. -->
                 <div class="relative h-10 rounded-md border bg-muted">
                     <span
@@ -158,7 +163,7 @@ const hours = computed(() => {
                     <span
                         v-for="(mark, index) in hours"
                         :key="`label-${mark.at}`"
-                        :class="cn('absolute whitespace-nowrap', index === 0 ? '' : index === hours.length - 1 ? '-translate-x-full' : '-translate-x-1/2')"
+                        :class="cn('absolute whitespace-nowrap', index === 0 ? '' : mark.left > 92 ? '-translate-x-full' : '-translate-x-1/2')"
                         :style="{ left: `${mark.left}%` }"
                     >
                         {{ mark.label }}

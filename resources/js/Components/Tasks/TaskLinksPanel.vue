@@ -120,7 +120,7 @@ function remove(id: number): void {
                 <Input
                     :id="`task-link-label-${task.id}`"
                     v-model="label"
-                    placeholder="Label (optional)"
+                    placeholder="Label"
                     class="h-8 min-w-0 flex-1 basis-28 sm:max-w-40"
                     :disabled="adding"
                 />

@@ -148,7 +148,7 @@ function photoOnly(message: PreviewMessage): boolean {
             </div>
         </div>
 
-        <div class="shrink-0 border-t px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:px-6" aria-hidden="true">
+        <div class="shrink-0 border-t px-3 pt-3 pb-[max(0.75rem,var(--home-bar))] lg:px-6" aria-hidden="true">
             <div class="flex h-12 w-full items-center rounded-full border px-5 text-sm text-muted-foreground">
                 Say something.
             </div>

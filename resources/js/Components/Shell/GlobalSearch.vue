@@ -12,6 +12,7 @@ import {
     Search,
     SquareCheckBig,
     Users,
+    X,
 } from '@lucide/vue';
 import { ListboxFilter } from 'reka-ui';
 import type { Component, ComponentPublicInstance } from 'vue';
@@ -504,7 +505,8 @@ function focusTrigger(): void {
 
     <Dialog v-model:open="open">
         <DialogContent
-            class="overflow-hidden border-0 p-0 sm:max-w-xl"
+            class="overflow-hidden border-0 p-0 max-sm:top-3 max-sm:translate-y-0 sm:max-w-xl"
+            data-search-palette
             :show-close-button="false"
             @close-auto-focus="
                 (event: Event) => {
@@ -541,6 +543,10 @@ function focusTrigger(): void {
                     >
                         {{ scopeLabel }}
                     </span>
+                    <!-- A phone has no Esc key. -->
+                    <Button type="button" variant="ghost" size="icon-sm" class="-mr-1 shrink-0 sm:hidden" aria-label="Close search" @click="open = false">
+                        <X aria-hidden="true" />
+                    </Button>
                 </div>
                 <CommandList class="max-h-80">
                     <!-- Phase 2: the viewer's recent pages. -->
@@ -675,7 +681,7 @@ function focusTrigger(): void {
                 </div>
 
                 <div
-                    class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-2 text-xs text-muted-foreground"
+                    class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-2 text-xs text-muted-foreground max-sm:hidden pointer-coarse:hidden"
                 >
                     <span>↑↓ navigate</span>
                     <span>↵ select</span>

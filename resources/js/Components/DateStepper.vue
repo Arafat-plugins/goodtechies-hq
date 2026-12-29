@@ -10,6 +10,8 @@ import { Button } from '@/Components/ui/button';
  */
 defineProps<{
     label: string;
+    /** On a phone, when the label would not fit between the arrows on one line. */
+    shortLabel?: string;
     previousHref: string;
     nextHref: string;
     /** Shown as a "Today" button when set — pass it only when the page is not on today. */
@@ -26,7 +28,13 @@ defineProps<{
                 <span class="sr-only">Previous {{ unit ?? 'day' }}</span>
             </Link>
         </Button>
-        <p class="min-w-0 px-1 text-sm font-medium" aria-live="polite">{{ label }}</p>
+        <p class="min-w-0 px-1 text-sm font-medium" aria-live="polite">
+            <template v-if="shortLabel">
+                <span class="sm:hidden">{{ shortLabel }}</span>
+                <span class="max-sm:hidden">{{ label }}</span>
+            </template>
+            <template v-else>{{ label }}</template>
+        </p>
         <Button as-child variant="outline" size="icon">
             <Link :href="nextHref" preserve-scroll>
                 <ChevronRight class="size-4" aria-hidden="true" />

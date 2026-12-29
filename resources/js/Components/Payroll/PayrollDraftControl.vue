@@ -22,6 +22,8 @@ const inputId = useId();
 const chosen = ref(props.month.value);
 const drafting = ref(false);
 const error = ref<string | null>(null);
+/** The month was picked by the person. The one the page opens on is a fact, not their mistake. */
+const picked = ref(false);
 
 watch(
     () => props.month.value,
@@ -68,20 +70,21 @@ function submit(): void {
                 :max="month.max"
                 required
                 class="w-44"
-                :aria-invalid="taken || error !== null ? 'true' : undefined"
+                :aria-invalid="(taken && picked) || error !== null ? 'true' : undefined"
+                @change="picked = true"
             />
             <!-- Polish 013: the month on the left, the Draft button at the end of the row. -->
             <Button
                 type="submit"
                 class="ml-auto"
-                :variant="variant ?? 'default'"
+                :variant="taken ? 'outline' : (variant ?? 'default')"
                 :disabled="drafting || taken || chosen === ''"
             >
                 <Plus aria-hidden="true" />
                 {{ drafting ? 'Drafting…' : `Draft ${label}` }}
             </Button>
         </div>
-        <p v-if="taken" class="text-xs text-muted-foreground">{{ label }} already has a payroll.</p>
+        <p v-if="taken" class="text-xs text-muted-foreground">{{ label }} already has a payroll. Choose another month to draft one.</p>
         <p v-else-if="error" class="text-xs text-destructive">{{ error }}</p>
     </form>
 </template>

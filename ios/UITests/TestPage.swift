@@ -7,7 +7,7 @@ enum TestPage {
     <html lang="en">
     <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>goodERP app test</title>
     <style>
       body { font: 17px -apple-system, sans-serif; margin: 24px; }
@@ -43,7 +43,9 @@ enum TestPage {
           var px = Math.round(probe.getBoundingClientRect().height); probe.remove();
           return px === window.innerHeight;
         });
-        say(seen[0] && seen[1] ? 'screen fits' : 'screen ' + window.innerHeight + ' is not 100vh or 100dvh');
+        var probe = document.createElement('div'); probe.style.cssText = 'position:absolute;height:env(safe-area-inset-bottom)';
+        document.body.appendChild(probe); var bar = Math.round(probe.getBoundingClientRect().height); probe.remove();
+        say(seen[0] && seen[1] ? 'screen fits, home bar ' + (bar > 0 ? 'known' : 'none') : 'screen ' + window.innerHeight + ' is not 100vh or 100dvh');
       }
       function download() {
         var a = document.createElement('a');

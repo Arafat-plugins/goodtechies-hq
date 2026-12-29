@@ -203,14 +203,16 @@ final class GoodErpUITests: XCTestCase {
         XCTAssertTrue(shown, "a download did not open the share sheet; buttons: \(app.buttons.allElementsBoundByIndex.prefix(12).map(\.label))")
     }
 
-    /// The page sits between the clock and the home bar, and a full-height page fits (13-16).
-    func test9_ThePageFitsBetweenTheClockAndTheHomeBar() {
+    /// The page starts under the clock and runs to the end of the screen, under the home bar (13-16, 13-18).
+    func test9_ThePageRunsFromTheClockToTheEndOfTheScreen() {
         let app = launch(testPage: true)
         let web = page(app)
         button(web, "Measure the screen").tap()
-        expectResult(web, "screen fits")
+        // The page keeps clear of the home bar by itself, so it has to be told the bar's height.
+        let hasHomeBar = app.frame.height > 700
+        expectResult(web, "screen fits, home bar " + (hasHomeBar ? "known" : "none"))
         XCTAssertGreaterThan(web.frame.minY, app.frame.minY + 15, "the page runs behind the clock")
-        XCTAssertLessThan(app.frame.maxY - web.frame.maxY, 40, "too much space under the page")
+        XCTAssertEqual(app.frame.maxY, web.frame.maxY, accuracy: 1, "an empty strip under the page")
         snap("19 fits")
     }
 

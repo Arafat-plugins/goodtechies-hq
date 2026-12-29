@@ -231,7 +231,8 @@ class NotificationService
             ->forUser($actor)
             ->unread()
             ->whereIn('group_key', $keys)
-            ->update(['resolved_at' => $now, 'updated_at' => $now]);
+            ->toBase()
+            ->update(['resolved_at' => $now]);
     }
 
     /**
@@ -251,7 +252,11 @@ class NotificationService
             return $notification;
         }
 
-        $notification->forceFill(['is_read' => true, 'read_at' => now()])->save();
+        // Without its timestamps: `updated_at` is when it last happened, which the bell prints, and
+        // reading it is not that (decision 13-18).
+        Notification::withoutTimestamps(
+            fn (): bool => $notification->forceFill(['is_read' => true, 'read_at' => now()])->save(),
+        );
 
         $this->announce($user);
 
@@ -278,7 +283,8 @@ class NotificationService
             ->forUser($user)
             ->unread()
             ->whereIn('group_key', $keys)
-            ->update(['is_read' => true, 'read_at' => $now, 'updated_at' => $now]);
+            ->toBase()
+            ->update(['is_read' => true, 'read_at' => $now]);
 
         if ($marked > 0) {
             $this->announce($user);
@@ -291,8 +297,8 @@ class NotificationService
      * Mark everything this person has unread as read, and say how many that was.
      *
      * One UPDATE rather than a row at a time: "mark all read" on a bell that has been ignored
-     * for a week is the one moment this table is written in bulk. `updated_at` is set by hand
-     * because a mass update does not go through the model.
+     * for a week is the one moment this table is written in bulk. `updated_at` stays: it is when
+     * the thing last happened, not when it was read.
      */
     public function markAllRead(User $user): int
     {
@@ -301,7 +307,8 @@ class NotificationService
         $marked = Notification::query()
             ->forUser($user)
             ->unread()
-            ->update(['is_read' => true, 'read_at' => $now, 'updated_at' => $now]);
+            ->toBase()
+            ->update(['is_read' => true, 'read_at' => $now]);
 
         if ($marked > 0) {
             $this->announce($user);

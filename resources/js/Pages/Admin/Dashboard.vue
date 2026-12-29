@@ -644,7 +644,6 @@ if (props.workingNow !== undefined) {
                     :empty-icon="Inbox"
                     empty-title="Nothing is waiting on you"
                     empty-description="No task is sitting in your review queue, and nothing is past its due date."
-                    note="Tasks only for now — approvals arrive in Phases 8–9 and leave decisions in Phase 5."
                 />
             </div>
 

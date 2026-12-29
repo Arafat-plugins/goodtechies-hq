@@ -452,7 +452,36 @@ onBeforeUnmount(() => {
     resizeObserver?.disconnect();
 });
 
-watch(strip, () => fillViewport(), { flush: 'post' });
+/**
+ * On a phone one lane fills the screen, so an empty first lane (Backlog) is an empty board: open on
+ * the first lane with a task in it. Once, when the board appears; from there the reader scrolls.
+ */
+function startAtTasks(): void {
+    const element = strip.value;
+    const first = local.value.findIndex((column) => column.tasks.length > 0);
+
+    if (element === null || first < 1 || window.innerWidth >= 640) {
+        return;
+    }
+
+    const lane = element.querySelector<HTMLElement>(`[data-column="${local.value[first]!.key}"]`);
+
+    if (lane !== null) {
+        const inset = Number.parseFloat(getComputedStyle(element).paddingLeft) || 0;
+        element.scrollLeft += lane.getBoundingClientRect().left - element.getBoundingClientRect().left - inset;
+    }
+}
+
+watch(
+    strip,
+    (now, before) => {
+        fillViewport();
+        if (now && !before) {
+            startAtTasks();
+        }
+    },
+    { flush: 'post' },
+);
 
 defineExpose({ isPanning, isDraggingCard });
 

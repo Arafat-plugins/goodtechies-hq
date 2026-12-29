@@ -261,6 +261,23 @@ it('marks all read in one pass and leaves nobody else\'s alone', function () {
 |--------------------------------------------------------------------------
 */
 
+it('keeps when it happened when it is read, so the bell does not show the moment of reading', function (string $how) {
+    $happened = now()->subDays(2)->startOfSecond();
+    $this->travelTo($happened);
+    $this->notifications->notify(NotificationType::TaskCommented, $this->task, [$this->tapu], ['title' => $this->task->title], $this->admin);
+    $this->travelBack();
+
+    $row = Notification::query()->forUser($this->tapu)->sole();
+    $how === 'one' ? $this->notifications->markRead($this->tapu, $row) : $this->notifications->markAllRead($this->tapu);
+
+    $row = $row->fresh();
+
+    expect((bool) $row->is_read)->toBeTrue()
+        ->and($row->read_at->isToday())->toBeTrue()
+        ->and($row->updated_at->timestamp)->toBe($happened->timestamp)
+        ->and($row->created_at->timestamp)->toBe($happened->timestamp);
+})->with(['one', 'all'])->group('phase2');
+
 it('delivers in-app and as a browser push, except the two kinds a chat push already covers', function () {
     // Web Push was switched on after launch (Profile → Notifications on this device). A DM and an
     // announcement reach the phone as the message itself (MessagePusher), so their bell rows do

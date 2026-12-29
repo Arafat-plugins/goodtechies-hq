@@ -21,8 +21,8 @@ import type { Meeting } from '@/Components/Meetings/meetings';
  * that is left, which is the case the tooltip is for — an icon-only control is named and
  * tooltipped or it is not shipped.
  *
- * A cancelled meeting gets no Join. The room may well still be open; going to it is not the
- * thing to do.
+ * A cancelled meeting gets no Join, nor does one that is over. The room may well still be open;
+ * going to it is not the thing to do. Half an hour after the end, because meetings run over.
  */
 
 const props = withDefaults(
@@ -33,6 +33,15 @@ const props = withDefaults(
     }>(),
     { compact: false },
 );
+
+const OVERRUN_MS = 30 * 60_000;
+
+const canJoin = computed(() => {
+    const { meeting } = props;
+    const over = meeting.end_at !== null && Date.now() > Date.parse(meeting.end_at) + OVERRUN_MS;
+
+    return meeting.has_meet_link && meeting.state !== 'cancelled' && !over;
+});
 
 const name = computed(() => `Join “${props.meeting.title}”`);
 
@@ -61,7 +70,7 @@ function markJoined(): void {
 </script>
 
 <template>
-    <TooltipProvider v-if="meeting.has_meet_link && meeting.state !== 'cancelled'" :delay-duration="200">
+    <TooltipProvider v-if="canJoin" :delay-duration="200">
         <Tooltip>
             <TooltipTrigger as-child>
                 <Button

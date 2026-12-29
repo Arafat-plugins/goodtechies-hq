@@ -129,7 +129,8 @@ const trendRange = computed(() => {
         <section aria-labelledby="report-month" class="flex min-w-0 flex-col gap-4">
             <div class="flex flex-wrap items-center gap-3">
                 <div class="flex min-w-0 flex-col gap-0.5">
-                    <h2 id="report-month" class="text-lg font-semibold tracking-tight">{{ month.label }}</h2>
+                    <!-- For a screen reader: the stepper beside it already shows the month. -->
+                    <h2 id="report-month" class="sr-only">{{ month.label }}</h2>
                     <p class="text-xs text-muted-foreground">
                         {{ month.is_current ? 'This month, still in progress' : 'A closed month' }}
                     </p>

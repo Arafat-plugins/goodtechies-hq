@@ -12,9 +12,10 @@ import WebKit
 /// - **alert / confirm / prompt** — WKWebView shows none of them unless the app draws them, and the
 ///   site asks "Leave without saving?" with one.
 /// - Links to other sites, mail and phone open outside the app; pull to reload.
-/// - **The screen's edges** (1.2.0) — the page sits between the clock and the home bar, so nothing
-///   slides behind either and a full-height page is exactly full height. The two strips take the
-///   page's own colours, and so does everything shown before a page is drawn: no white in dark mode.
+/// - **The screen's edges** — the page starts under the clock, so nothing slides behind it, and runs to
+///   the end of the screen, under the home bar (1.3.0; 1.2.0 left an empty strip there). The strip
+///   above takes the page's own colour, and so does everything shown before a page is drawn: no white
+///   in dark mode.
 /// - **Swipe back** — the app's own (`EdgeSwipe`): WebKit's slides in a white sheet whenever it has no
 ///   picture of the page before, which on goodERP is often.
 final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
@@ -49,6 +50,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.isOpaque = false
+        // The page keeps clear of the home bar itself (`--home-bar` in app.css), so a long one runs on under it.
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.accessibilityIdentifier = "goodERP.web"
         #if DEBUG
         if #available(iOS 16.4, *) { webView.isInspectable = true }
@@ -71,7 +74,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             topStrip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             topStrip.bottomAnchor.constraint(equalTo: safe.topAnchor),
             webView.topAnchor.constraint(equalTo: safe.topAnchor),
-            webView.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            webView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
         ])
