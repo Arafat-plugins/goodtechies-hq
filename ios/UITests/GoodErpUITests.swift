@@ -198,8 +198,9 @@ final class GoodErpUITests: XCTestCase {
         let save = app.buttons["Save to Files"].firstMatch
         let saveCell = app.cells["Save to Files"].firstMatch
         let shown = sheet.waitForExistence(timeout: 20) || save.waitForExistence(timeout: 3) || saveCell.waitForExistence(timeout: 3)
-        XCTAssertTrue(shown, "a download did not open the share sheet")
+        // Before the check, so a failure can be seen (the iPad's, 28 Dec 2026, could not).
         snap("12 download share sheet")
+        XCTAssertTrue(shown, "a download did not open the share sheet; buttons: \(app.buttons.allElementsBoundByIndex.prefix(12).map(\.label))")
     }
 
     /// The page sits between the clock and the home bar, and a full-height page fits (13-16).
@@ -213,22 +214,43 @@ final class GoodErpUITests: XCTestCase {
         snap("19 fits")
     }
 
-    /// Swipe from the left edge goes back and from the right edge goes forward; a short one does nothing.
+    private func swipe(_ app: XCUIApplication, from: CGFloat, to: CGFloat) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.85))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.85)))
+    }
+
+    /// Swipe from the left edge goes back; a short one does nothing.
     func test10_SwipeFromTheEdgeGoesBack() {
         let app = launch(testPage: true)
         let web = page(app)
-        func swipe(from: CGFloat, to: CGFloat) {
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.85))
-            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.85)))
-        }
-        button(web, "Open the second screen").tap()
-        expectResult(web, "second screen")
-        swipe(from: 0.002, to: 0.08)
+        button(web, "Open another screen").tap()
+        expectResult(web, "screen number 1")
+        button(web, "Open another screen").tap()
+        expectResult(web, "screen number 2")
+        swipe(app, from: 0.002, to: 0.08)
         sleep(1)
-        expectResult(web, "second screen")
-        swipe(from: 0.002, to: 0.7)
-        expectResult(web, "first screen")
-        snap("20 after swiping back")
+        expectResult(web, "screen number 2")
+        swipe(app, from: 0.002, to: 0.7)
+        expectResult(web, "back on 1")
+    }
+
+    /// The same on goodERP itself, which changes screens without loading a page — in dark mode, where
+    /// iOS's own gesture showed a white sheet (13-16).
+    func test11_SwipeBackAndForwardOnTheLiveSite() {
+        setDark(true)
+        let app = launch(testPage: false)
+        XCTAssertTrue(signInPage(app))
+        let web = page(app)
+        web.links["Forgot password?"].firstMatch.tap()
+        let back = web.links["Back to sign in"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 30), "the link did not open the reset page")
+        snap("20 before swiping back (dark)")
+        swipe(app, from: 0.002, to: 0.7)
+        XCTAssertTrue(web.buttons["Sign in"].firstMatch.waitForExistence(timeout: 20), "swiping back did not return to the sign-in page")
+        snap("21 after swiping back (dark)")
+        swipe(app, from: 0.998, to: 0.3)
+        XCTAssertTrue(back.waitForExistence(timeout: 20), "swiping forward did not return to the reset page")
+        setDark(false)
     }
 
     /// Notifications (13-15): what was already waiting stays quiet, a new message shows as a banner

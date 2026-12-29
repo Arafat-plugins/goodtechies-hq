@@ -29,13 +29,16 @@ enum TestPage {
     <input type="file" id="file" style="display:none" onchange="say('file ' + this.files.length)">
     <button onclick="download()">Download a file</button>
     <button onclick="fits()">Measure the screen</button>
-    <button onclick="history.pushState({}, '', '/second'); say('second screen')">Open the second screen</button>
+    <button onclick="screen(++at)">Open another screen</button>
     <button onclick="media({ audio: true }, 'mic')">Try the microphone</button>
     <button onclick="media({ video: true }, 'camera')">Try the camera</button>
     <p id="result">result: none</p>
     <script>
       function say(text) { document.getElementById('result').textContent = 'result: ' + text; }
-      window.addEventListener('popstate', function () { say('first screen'); });
+      // iOS keeps no history entry for a page loaded from a string, so screen 1 is the first to go back to.
+      var at = 0;
+      function screen(n) { history.pushState({ n: n }, '', '/screen-' + n); say('screen number ' + n); }
+      window.addEventListener('popstate', function (e) { say('back on ' + (e.state ? e.state.n : 'nothing')); });
       function fits() {
         // The two ways a page says "the whole screen" must both be what can be seen.
         var seen = ['100vh', '100dvh'].map(function (h) {
