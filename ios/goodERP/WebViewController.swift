@@ -11,11 +11,21 @@ import WebKit
 /// - **Downloads** — a goodERP file is saved, then offered in the share sheet (Save to Files, …).
 /// - **alert / confirm / prompt** — WKWebView shows none of them unless the app draws them, and the
 ///   site asks "Leave without saving?" with one.
-/// - Links to other sites, mail and phone open outside the app; swipe back goes back; pull to reload.
-final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+/// - Links to other sites, mail and phone open outside the app; pull to reload.
+/// - **The screen's edges** (1.2.0) — the page sits between the clock and the home bar, so nothing
+///   slides behind either and a full-height page is exactly full height. The two strips take the
+///   page's own colours, and so does everything shown before a page is drawn: no white in dark mode.
+/// - **Swipe back** — the app's own (`EdgeSwipe`): WebKit's slides in a white sheet whenever it has no
+///   picture of the page before, which on goodERP is often.
+final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
 
     private var webView: WKWebView!
     private let refresher = UIRefreshControl()
+    private let topStrip = UIView()
+    private var swipe: EdgeSwipe?
+
+    private static let coloursKey = "page.colours"
+    private var colours = UserDefaults.standard.array(forKey: WebViewController.coloursKey).flatMap(PageColours.init(message:))
 
     /// Told once what the page calls itself to the server (`PhoneAlerts` asks under the same name).
     var userAgentKnown: ((String) -> Void)?
@@ -30,13 +40,15 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         // The message chimes play without a tap first, as in a browser tab that is open.
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.applicationNameForUserAgent = "goodERP-iOS/\(Self.appVersion)"
+        configuration.userContentController.add(self, name: PageColours.messageName)
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: PageColours.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        )
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        webView.allowsBackForwardNavigationGestures = true
         webView.isOpaque = false
-        webView.backgroundColor = .systemBackground
         webView.accessibilityIdentifier = "goodERP.web"
         #if DEBUG
         if #available(iOS 16.4, *) { webView.isInspectable = true }
@@ -46,7 +58,54 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         webView.scrollView.refreshControl = refresher
 
         self.webView = webView
-        view = webView
+
+        let root = UIView()
+        for part in [topStrip, webView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(part)
+        }
+        let safe = root.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            topStrip.topAnchor.constraint(equalTo: root.topAnchor),
+            topStrip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            topStrip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            topStrip.bottomAnchor.constraint(equalTo: safe.topAnchor),
+            webView.topAnchor.constraint(equalTo: safe.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+        ])
+        view = root
+        swipe = EdgeSwipe(over: root, webView: webView)
+        paint()
+    }
+
+    // MARK: - The page's colours
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        guard let colours else { return .default }
+        return colours.top.isDark ? .lightContent : .darkContent
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == PageColours.messageName, message.frameInfo.isMainFrame,
+              let numbers = message.body as? [Any], let new = PageColours(message: numbers), new != colours
+        else { return }
+        colours = new
+        // Kept, so the next start is this colour from the first moment.
+        UserDefaults.standard.set(new.numbers, forKey: Self.coloursKey)
+        paint()
+    }
+
+    private func paint() {
+        let top = colours.map { UIColor($0.top) } ?? .systemBackground
+        let bottom = colours.map { UIColor($0.bottom) } ?? .systemBackground
+        topStrip.backgroundColor = top
+        view.backgroundColor = bottom
+        webView.backgroundColor = bottom
+        webView.scrollView.backgroundColor = bottom
+        webView.underPageBackgroundColor = bottom
+        setNeedsStatusBarAppearanceUpdate()
     }
 
     override func viewDidLoad() {

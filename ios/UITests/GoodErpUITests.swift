@@ -202,6 +202,35 @@ final class GoodErpUITests: XCTestCase {
         snap("12 download share sheet")
     }
 
+    /// The page sits between the clock and the home bar, and a full-height page fits (13-16).
+    func test9_ThePageFitsBetweenTheClockAndTheHomeBar() {
+        let app = launch(testPage: true)
+        let web = page(app)
+        button(web, "Measure the screen").tap()
+        expectResult(web, "screen fits")
+        XCTAssertGreaterThan(web.frame.minY, app.frame.minY + 15, "the page runs behind the clock")
+        XCTAssertLessThan(app.frame.maxY - web.frame.maxY, 40, "too much space under the page")
+        snap("19 fits")
+    }
+
+    /// Swipe from the left edge goes back and from the right edge goes forward; a short one does nothing.
+    func test10_SwipeFromTheEdgeGoesBack() {
+        let app = launch(testPage: true)
+        let web = page(app)
+        func swipe(from: CGFloat, to: CGFloat) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.85))
+            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.85)))
+        }
+        button(web, "Open the second screen").tap()
+        expectResult(web, "second screen")
+        swipe(from: 0.002, to: 0.08)
+        sleep(1)
+        expectResult(web, "second screen")
+        swipe(from: 0.002, to: 0.7)
+        expectResult(web, "first screen")
+        snap("20 after swiping back")
+    }
+
     /// Notifications (13-15): what was already waiting stays quiet, a new message shows as a banner
     /// over the app, and one that arrives just after the app is left shows over the home screen.
     func test8_ANewMessageShowsOnThePhonesScreen() {

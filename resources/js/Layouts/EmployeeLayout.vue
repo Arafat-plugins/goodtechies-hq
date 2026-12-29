@@ -29,14 +29,14 @@ const navigating = useShellNavigationPending();
 </script>
 
 <template>
-    <div class="min-h-screen bg-background">
+    <div class="min-h-dvh bg-background">
         <!-- First tab stop in the document — it must stay the first child. -->
         <SkipToContent />
         <AppSidebar :groups="nav" :home-href="homeHref" />
         <div
             :class="
                 cn(
-                    'flex min-h-screen flex-col transition-[padding] duration-200 motion-reduce:transition-none',
+                    'flex min-h-dvh flex-col transition-[padding] duration-200 motion-reduce:transition-none',
                     rail ? 'lg:pl-14' : 'lg:pl-64',
                 )
             "

@@ -19,9 +19,9 @@ on:
 jobs:
   build:
     if: github.repository == 'Arafat-plugins/goodtechies-hq'
-    # macos-latest, not a pinned image: the first run waited 15 minutes for a macos-15 machine and was
-    # cancelled ("capacity constraints"); latest is the pool GitHub keeps largest.
-    runs-on: macos-latest
+    # The Intel machines: on 22 and 28 Dec 2026 no Apple-silicon one was free for 15 minutes and the
+    # run was cancelled ("capacity constraints"); an Intel one started in seconds.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     defaults:
       run:
@@ -73,7 +73,7 @@ jobs:
     # One Mac at a time, after the build: GitHub's free macOS pool would not hand this repository
     # four machines at once (run 51019517645: three jobs "not acquired … after multiple attempts").
     needs: build
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -118,7 +118,9 @@ jobs:
             -destination "id=${{ steps.sim.outputs.id }}" \
             -resultBundlePath "results/${{ matrix.label }}.xcresult" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee xcodebuild.log | grep -E "Test Case|error:|failed|passed|\*\*" || true
-          grep -q "\*\* TEST SUCCEEDED \*\*" xcodebuild.log
+          # The failures as annotations: readable on the run's page without downloading the log.
+          grep -E "error:|Executed .* tests" xcodebuild.log | sort -u | tail -9 | cut -c1-400 | sed 's/^/::error::/' > failures.txt
+          grep -q "\*\* TEST SUCCEEDED \*\*" xcodebuild.log || { cat failures.txt; exit 1; }
 
       - name: Export the screenshots
         if: always()

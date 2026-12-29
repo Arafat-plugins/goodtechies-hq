@@ -1816,6 +1816,20 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
 - That branch builds on `macos-15-intel`: the run on `main` was cancelled because GitHub had no Apple-silicon Mac free.
 - **Not yet:** a real iPhone, a locked screen, and how often iOS wakes the app.
 
+### The iPhone app's edges, and no white when going back — 29 Dec 2026 (decision 13-16)
+
+- **Overflow and bottom space:** the shell was `min-h-screen` (100vh = the whole phone), 81 px more than what is visible
+  between the clock and the home bar on a 390 x 844 iPhone. Now `min-h-dvh` in the three layouts, so the app already
+  installed gets most of the fix with a deploy. App 1.2.0 also puts the page between the two strips and paints them in the
+  page's own colours.
+- **White screen on swipe back:** WebKit slides in a white sheet when it has no picture of the page before. App 1.2.0 has
+  its own edge swipe: an arrow follows the finger and the page changes in place.
+- **Notifications with the app closed:** not fixable in this app. That is push, and push needs Apple's paid account.
+- Checked in Chrome at 390 x 763: slides by 0 instead of 81, light and dark. UI tests 9 and 10 are new; the workflow now
+  builds on the Intel Macs and prints a failed test's reason on the run's page.
+- On 28 Dec the small and the large simulated iPhone passed; the **iPad failed** and the reason is not known yet.
+- **Not yet:** 1.2.0 compiled or run (needs a push).
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

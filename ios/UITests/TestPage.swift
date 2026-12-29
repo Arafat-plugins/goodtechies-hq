@@ -28,11 +28,25 @@ enum TestPage {
     <button onclick="document.getElementById('file').click()">Attach a file</button>
     <input type="file" id="file" style="display:none" onchange="say('file ' + this.files.length)">
     <button onclick="download()">Download a file</button>
+    <button onclick="fits()">Measure the screen</button>
+    <button onclick="history.pushState({}, '', '/second'); say('second screen')">Open the second screen</button>
     <button onclick="media({ audio: true }, 'mic')">Try the microphone</button>
     <button onclick="media({ video: true }, 'camera')">Try the camera</button>
     <p id="result">result: none</p>
     <script>
       function say(text) { document.getElementById('result').textContent = 'result: ' + text; }
+      window.addEventListener('popstate', function () { say('first screen'); });
+      function fits() {
+        // The two ways a page says "the whole screen" must both be what can be seen.
+        var seen = ['100vh', '100dvh'].map(function (h) {
+          var probe = document.createElement('div');
+          probe.style.cssText = 'position:absolute;visibility:hidden;height:' + h;
+          document.body.appendChild(probe);
+          var px = Math.round(probe.getBoundingClientRect().height); probe.remove();
+          return px === window.innerHeight;
+        });
+        say(seen[0] && seen[1] ? 'screen fits' : 'screen ' + window.innerHeight + ' is not 100vh or 100dvh');
+      }
       function download() {
         var a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob(['goodERP test file'], { type: 'text/plain' }));
