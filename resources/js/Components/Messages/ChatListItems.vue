@@ -78,7 +78,10 @@ function keyOf(entry: ChatListEntry): string {
                     empty-text="Nothing here"
                     @toggle="openFolders?.toggle(entry.folder.id)"
                 >
-                    <FolderMenu v-if="canManage" :folder="entry.folder" :folders="folders" :level="level" />
+                    <!-- `v-if` on the template, so a row without the `⋯` really has no slot. -->
+                    <template v-if="canManage" #default>
+                        <FolderMenu :folder="entry.folder" :folders="folders" :level="level" />
+                    </template>
                 </FolderRow>
                 <div v-show="openFolders?.isOpen(entry.folder.id)" :id="`${uid}-f${entry.folder.id}`" class="min-w-0 pl-4">
                     <ChatListItems

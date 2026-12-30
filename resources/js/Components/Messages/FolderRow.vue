@@ -8,6 +8,9 @@ import { cn } from '@/lib/utils';
 /**
  * A folder in the chat list — Projects, or one made for groups (13-19): its icon, name, newest
  * message and unread total. The row opens or closes it. The default slot is its `⋯`.
+ *
+ * The name has a line of its own and wraps, so it is never cut: beside the time, the arrow and an
+ * Admin's `⋯` it had room for five letters (the client, 30 Dec 2026).
  */
 const props = withDefaults(
     defineProps<{
@@ -36,12 +39,12 @@ const preview = computed(() =>
 </script>
 
 <template>
-    <div class="flex min-w-0 items-center">
+    <div class="relative min-w-0">
         <button
             type="button"
             :aria-expanded="open"
             :aria-controls="controls"
-            class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+            class="flex w-full min-w-0 items-center gap-3 rounded-lg py-2 pr-9 pl-2 text-left hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
             @click="emit('toggle')"
         >
             <span
@@ -52,14 +55,12 @@ const preview = computed(() =>
             </span>
 
             <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span class="flex min-w-0 items-baseline gap-2">
-                    <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ name }}</span>
+                <span class="min-w-0 text-sm font-medium wrap-anywhere">{{ name }}</span>
+                <span class="flex min-w-0 items-center gap-2">
+                    <span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">{{ preview }}</span>
                     <span
                         :class="cn('shrink-0 text-xs tabular-nums', unread > 0 ? 'font-medium text-primary' : 'text-muted-foreground')"
                     >{{ formatListTime(latestAt) }}</span>
-                </span>
-                <span class="flex min-w-0 items-center gap-2">
-                    <span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">{{ preview }}</span>
                     <span
                         v-if="unread > 0"
                         class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium tabular-nums text-primary-foreground"
@@ -69,11 +70,16 @@ const preview = computed(() =>
                 </span>
             </span>
 
-            <ChevronDown
-                :class="cn('size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-180')"
-                aria-hidden="true"
-            />
+            <!-- Under the `⋯` where there is one, in the middle of the edge where there is not. -->
+            <span :class="cn('absolute right-1 flex size-7 items-center justify-center', $slots.default ? 'bottom-1' : 'inset-y-0 my-auto')">
+                <ChevronDown
+                    :class="cn('size-4 text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-180')"
+                    aria-hidden="true"
+                />
+            </span>
         </button>
-        <slot />
+        <div v-if="$slots.default" class="absolute top-1 right-1 flex">
+            <slot />
+        </div>
     </div>
 </template>

@@ -1869,6 +1869,9 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
 - **Migration** `2026_12_30_0001_message_folders`: adds only (one table, one column), so a normal deploy runs it.
 - Seen in Chrome as an Admin (1280 px, and 390 px dark) and as a staff member: make, nest, put a group in, move it, delete.
 - A folder change reaches other open Messages pages through `inbox.message` where there is a socket, else on their next read.
+- **Same day, the client's screenshot:** an Admin saw *"Testi…"*, because the time, the arrow and the `⋯` shared the name's line. The name
+  now has its own line and wraps, so it is never cut (measured with an 80-letter name, four folders deep, desktop and phone); the time sits
+  beside the newest message, and the arrow under the `⋯`. "Projects" is drawn by the same row.
 
 ## Deferred polish
 

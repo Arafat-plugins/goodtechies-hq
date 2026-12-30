@@ -98,7 +98,7 @@ async function remove(): Promise<void> {
                 ref="triggerEl"
                 type="button"
                 :aria-label="`Options for the ${folder.name} folder`"
-                class="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
+                class="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
             >
                 <MoreHorizontal class="size-4" aria-hidden="true" />
             </button>
