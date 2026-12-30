@@ -17,6 +17,7 @@ use App\Models\LeaveRequest;
 use App\Models\LeaveType;
 use App\Models\Meeting;
 use App\Models\Message;
+use App\Models\MessageFolder;
 use App\Models\Notification;
 use App\Models\PayrollItem;
 use App\Models\PayrollPeriod;
@@ -679,6 +680,8 @@ function matrixResolve(string $token): string
         'message-conversation' => (string) Message::query()->findOrFail(matrixMessageId($value))->conversation_id,
         // A message group (12-81). See matrixGroupId().
         'group' => matrixGroupId(),
+        // A folder for message groups (13-19), made again for the row after the DELETE.
+        'message-folder' => (string) MessageFolder::query()->firstOrCreate(['name' => 'Matrix folder'])->id,
         // Polish 029: a pending attendance correction of Yaseen's, one per row. See below.
         'correction' => matrixCorrectionId($value),
         default => $value,
@@ -1676,6 +1679,15 @@ function permissionMatrix(): array
             'guest' => '302 /login', 'ADMIN' => 200, 'MANAGER' => 404, 'EMPLOYEE' => 404,
             'REMOTE_EMPLOYEE' => 404, 'ACCOUNTANT' => 404,
         ], ['{conversation}' => 'group:matrix']],
+        // Folders for the groups (13-19): `messages.manage`, like the groups. The 302 is the
+        // missing name; the ADMIN cell of the DELETE consumes the folder, as above, and the 403s
+        // while it exists are in tests/Feature/Messages/MessageFolderTest.php.
+        ['POST', 'messages/folders', $adminAction],
+        ['PATCH', 'messages/folders/{folder}', $groupWrite(302), ['{folder}' => 'message-folder:matrix']],
+        ['DELETE', 'messages/folders/{folder}', [
+            'guest' => '302 /login', 'ADMIN' => 200, 'MANAGER' => 404, 'EMPLOYEE' => 404,
+            'REMOTE_EMPLOYEE' => 404, 'ACCOUNTANT' => 404,
+        ], ['{folder}' => 'message-folder:matrix']],
 
         // Meetings (Phase 7). Shared, like Messages and Leave, and gated on `meetings.use`, so
         // *"the Accountant has no meetings"* is a capability refusing them rather than a role

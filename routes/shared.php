@@ -15,6 +15,7 @@ use App\Http\Controllers\Shared\MeetingController;
 use App\Http\Controllers\Shared\MeetingDetailController;
 use App\Http\Controllers\Shared\MessageController;
 use App\Http\Controllers\Shared\MessageEditController;
+use App\Http\Controllers\Shared\MessageFolderController;
 use App\Http\Controllers\Shared\NotificationController;
 use App\Http\Controllers\Shared\PayrollController;
 use App\Http\Controllers\Shared\PayslipController;
@@ -258,6 +259,19 @@ Route::middleware(['auth', 'active', 'two-factor', 'throttle:authenticated'])->g
             Route::get('/groups/{conversation}/avatar', [GroupController::class, 'avatar'])
                 ->whereNumber('conversation')
                 ->name('groups.avatar');
+
+            // Folders for the groups (13-19). `messages.manage` only (403, MessageFolderRequest).
+            Route::post('/folders', [MessageFolderController::class, 'store'])
+                ->middleware('throttle:posting')
+                ->name('folders.store');
+            Route::patch('/folders/{folder}', [MessageFolderController::class, 'update'])
+                ->middleware('throttle:posting')
+                ->whereNumber('folder')
+                ->name('folders.update');
+            Route::delete('/folders/{folder}', [MessageFolderController::class, 'destroy'])
+                ->middleware('throttle:posting')
+                ->whereNumber('folder')
+                ->name('folders.destroy');
         });
 
     // The Team directory (Part D §2: Admin WORK → Team, Employee Messages → Team, Phase 6).

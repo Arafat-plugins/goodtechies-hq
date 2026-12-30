@@ -8,6 +8,7 @@ import GroupDialog from '@/Components/Messages/GroupDialog.vue';
 import NewMessageDialog from '@/Components/Messages/NewMessageDialog.vue';
 import type {
     ConversationSummary,
+    MessageFolder,
     MessagePerson,
     MessageSearchResult,
 } from '@/Components/Messages/messages';
@@ -45,6 +46,7 @@ import { Label } from '@/Components/ui/label';
 
 const props = defineProps<{
     conversations: ConversationSummary[];
+    folders: MessageFolder[];
     activeId: number | null;
     /** Exactly the people `MessageController@index` said this person may write to. */
     people: MessagePerson[];
@@ -194,7 +196,7 @@ function retry(): void {
             </div>
 
             <NewMessageDialog :people="people" />
-            <GroupDialog v-if="canManageGroups" mode="create" :people="people" />
+            <GroupDialog v-if="canManageGroups" mode="create" :people="people" :folders="folders" />
         </div>
 
         <p :id="statusId" class="sr-only" aria-live="polite">{{ status }}</p>
@@ -271,6 +273,8 @@ function retry(): void {
                 <ConversationList
                     v-if="conversations.length > 0"
                     :conversations="conversations"
+                    :folders="folders"
+                    :can-manage="canManageGroups === true"
                     :active-id="activeId"
                 />
                 <EmptyState

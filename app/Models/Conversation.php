@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * The one-store decision still holds: the spec's `task_comments` table does not exist and must
  * not be added.
  */
-#[Fillable(['type', 'linked_project_id', 'linked_task_id', 'dm_one_id', 'dm_two_id', 'title', 'avatar_path', 'created_by', 'pinned_message_id', 'pinned_at', 'pinned_by'])]
+#[Fillable(['type', 'linked_project_id', 'linked_task_id', 'dm_one_id', 'dm_two_id', 'title', 'avatar_path', 'created_by', 'folder_id', 'pinned_message_id', 'pinned_at', 'pinned_by'])]
 class Conversation extends Model
 {
     /** @use HasFactory<ConversationFactory> */
@@ -51,6 +51,16 @@ class Conversation extends Model
     public function pinnedMessage(): BelongsTo
     {
         return $this->belongsTo(Message::class, 'pinned_message_id');
+    }
+
+    /**
+     * The folder a group sits in on the Messages list (13-19); null for every other type (CHECK).
+     *
+     * @return BelongsTo<MessageFolder, $this>
+     */
+    public function folder(): BelongsTo
+    {
+        return $this->belongsTo(MessageFolder::class, 'folder_id');
     }
 
     /**

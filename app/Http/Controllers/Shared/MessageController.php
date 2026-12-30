@@ -15,6 +15,7 @@ use App\Models\Message;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\ConversationService;
+use App\Services\MessageFolderService;
 use App\Services\MessageService;
 use App\Support\AnnouncementBanner;
 use App\Support\ConversationType;
@@ -66,6 +67,7 @@ class MessageController extends Controller
     public function __construct(
         private readonly ConversationService $conversations,
         private readonly MessageService $messages,
+        private readonly MessageFolderService $folders,
     ) {}
 
     /**
@@ -109,6 +111,8 @@ class MessageController extends Controller
                     $unread[(int) $conversation->getKey()] ?? 0,
                 ))
                 ->all(),
+            // 13-19: the folders this reader's groups sit in (every folder for whoever manages them).
+            'folders' => fn (): array => $this->folders->visibleTo($user, $conversations),
             // A closure (slow-loading slice 6): the whole thread, its mention list and a signed
             // URL per attachment are built only when the response carries `active` — a visit, or
             // a partial reload that names it. The rail's 15-second poll and the shell's 30-second
@@ -487,6 +491,8 @@ class MessageController extends Controller
             'member_count' => $conversation->type === ConversationType::Group
                 ? (int) ($conversation->group_members_count ?? $conversation->groupMembers()->count())
                 : null,
+            // 13-19: only a group has one, and only its members get this row.
+            'folder_id' => $conversation->folder_id === null ? null : (int) $conversation->folder_id,
             'last_message' => $latest === null ? null : [
                 'author' => $latest->author?->name,
                 'is_mine' => (int) $latest->author_id === (int) $user->getKey(),

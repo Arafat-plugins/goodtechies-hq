@@ -15,7 +15,7 @@ import type { ThreadPayload } from '@/Components/Messages/messages';
 export const openingId = ref<number | null>(null);
 
 /** What a list row's `Link` asks the server for: the thread and the lists that move with it. */
-export const OPEN_PROPS = ['active', 'conversations', 'announcement'];
+export const OPEN_PROPS = ['active', 'conversations', 'folders', 'announcement'];
 
 export function startOpening(id: number): void {
     openingId.value = id;

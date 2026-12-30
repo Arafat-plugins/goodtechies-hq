@@ -36,7 +36,7 @@ class GroupController extends Controller
         /** @var User $actor */
         $actor = $request->user();
 
-        $group = $this->groups->create($actor, $request->name(), $request->memberIds(), $request->avatar());
+        $group = $this->groups->create($actor, $request->name(), $request->memberIds(), $request->avatar(), $request->folderId());
 
         return response()->json(['conversation_id' => (int) $group->getKey()], 201);
     }
@@ -48,7 +48,15 @@ class GroupController extends Controller
 
         $group = $this->visibleGroup($request, $conversation);
 
-        $group = $this->groups->update($actor, $group, $request->name(), $request->avatar(), $request->removeAvatar());
+        $group = $this->groups->update(
+            $actor,
+            $group,
+            $request->name(),
+            $request->avatar(),
+            $request->removeAvatar(),
+            $request->movesFolder(),
+            $request->folderId(),
+        );
 
         return response()->json(['group' => self::present($group, $actor)]);
     }
@@ -109,7 +117,7 @@ class GroupController extends Controller
     /**
      * The `group` block of the thread payload and of every write here (frontend contract).
      *
-     * @return array{id: int, name: string, avatar_url: string|null, members: list<array{id: int, name: string}>, can_manage: bool}
+     * @return array{id: int, name: string, avatar_url: string|null, folder_id: int|null, members: list<array{id: int, name: string}>, can_manage: bool}
      */
     public static function present(Conversation $group, User $viewer): array
     {
@@ -119,6 +127,7 @@ class GroupController extends Controller
             'id' => (int) $group->getKey(),
             'name' => (string) $group->title,
             'avatar_url' => self::avatarUrl($group),
+            'folder_id' => $group->folder_id === null ? null : (int) $group->folder_id,
             'members' => $group->groupMembers
                 ->map(fn (User $member): array => ['id' => (int) $member->getKey(), 'name' => (string) $member->name])
                 ->values()

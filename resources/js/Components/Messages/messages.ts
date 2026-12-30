@@ -187,6 +187,7 @@ export interface ThreadGroup {
     id: number;
     name: string;
     avatar_url: string | null;
+    folder_id?: number | null;
     members: { id: number; name: string }[];
     can_manage: boolean;
 }
@@ -226,6 +227,8 @@ export interface ConversationSummary {
     avatar_url?: string | null;
     /** A group's head count; `null` for every other type. */
     member_count?: number | null;
+    /** The folder a group sits in (13-19); `null` everywhere else, and for a group in none. */
+    folder_id?: number | null;
     /** A DM's other person, for the online dot and "last seen". `null` on channels. */
     peer_id?: number | null;
     peer_last_seen_at?: string | null;
@@ -237,13 +240,32 @@ export interface ConversationSummary {
     } | null;
 }
 
+/** A folder message groups sit in (13-19), as the page's `folders` prop sends it. */
+export interface MessageFolder {
+    id: number;
+    parent_id: number | null;
+    name: string;
+    /** One of `folders.ts`'s icon keys, or `null` for a plain folder. */
+    icon: string | null;
+    created_at: string | null;
+}
+
 /**
- * One row of the Telegram-style chat list (2026-10-04): a conversation, or the single
- * "Projects" folder that holds every project channel which has at least one message.
+ * One row of the Telegram-style chat list (2026-10-04): a conversation, the single "Projects"
+ * folder that holds every project channel which has at least one message, or a folder somebody
+ * made for groups (13-19). `rows` is every conversation in the folder, however deep.
  */
 export type ChatListEntry =
     | { kind: 'chat'; row: ConversationSummary }
-    | { kind: 'projects'; rows: ConversationSummary[]; unread: number; latestAt: string | null };
+    | { kind: 'projects'; rows: ConversationSummary[]; unread: number; latestAt: string | null }
+    | {
+          kind: 'folder';
+          folder: MessageFolder;
+          entries: ChatListEntry[];
+          rows: ConversationSummary[];
+          unread: number;
+          latestAt: string | null;
+      };
 
 function activityOf(row: ConversationSummary): number {
     const at = row.last_message?.created_at ? Date.parse(row.last_message.created_at) : Number.NaN;
@@ -251,25 +273,77 @@ function activityOf(row: ConversationSummary): number {
     return Number.isNaN(at) ? Number.NEGATIVE_INFINITY : at;
 }
 
+interface PlacedEntry {
+    entry: ChatListEntry;
+    at: number;
+    index: number;
+}
+
+function inOrder(placed: PlacedEntry[]): ChatListEntry[] {
+    return placed.sort((a, b) => b.at - a.at || a.index - b.index).map(({ entry }) => entry);
+}
+
+/** Conversations by newest activity; those never written in keep their order, after the rest. */
+function byActivity(rows: ConversationSummary[]): ConversationSummary[] {
+    return rows
+        .map((row, index) => ({ row, index }))
+        .sort((a, b) => activityOf(b.row) - activityOf(a.row) || a.index - b.index)
+        .map(({ row }) => row);
+}
+
+function chatEntries(rows: ConversationSummary[]): PlacedEntry[] {
+    return rows.map((row, index) => ({ entry: { kind: 'chat', row }, at: activityOf(row), index }));
+}
+
 /**
  * The chat list, newest activity first. Project channels leave the main list and go into one
  * folder entry — only those with a message; a project nobody has written in is not shown at
  * all. The folder sits where its newest project message puts it, and carries the projects'
  * unread total. Rows that have never had a message keep their server order, after the rest.
+ *
+ * `folders` (13-19) take their groups out of the main list the same way, folders inside folders
+ * included. One with no message in it sits where the day it was made puts it, so a new folder
+ * is at the top. A group whose folder is not in the list stays in the main list.
  */
-export function chatListEntries(conversations: ConversationSummary[]): ChatListEntry[] {
-    const projects = conversations
-        .filter((row) => row.type === 'project' && row.last_message !== null)
-        .map((row, index) => ({ row, index }))
-        .sort((a, b) => activityOf(b.row) - activityOf(a.row) || a.index - b.index)
-        .map(({ row }) => row);
+export function chatListEntries(conversations: ConversationSummary[], folders: MessageFolder[] = []): ChatListEntry[] {
+    const known = new Set(folders.map((folder) => folder.id));
+    const folderOf = (row: ConversationSummary): number | null =>
+        row.type === 'group' && row.folder_id != null && known.has(row.folder_id) ? row.folder_id : null;
 
-    const entries: { entry: ChatListEntry; at: number; index: number }[] = conversations
-        .filter((row) => row.type !== 'project' && row.type !== 'task')
-        .map((row, index) => ({ entry: { kind: 'chat', row } as ChatListEntry, at: activityOf(row), index }));
+    const placeFolders = (parentId: number | null, offset: number): PlacedEntry[] =>
+        folders
+            .filter((folder) => (folder.parent_id !== null && known.has(folder.parent_id) ? folder.parent_id : null) === parentId)
+            .map((folder, index) => {
+                const own = conversations.filter((row) => folderOf(row) === folder.id);
+                const inside = placeFolders(folder.id, own.length);
+                const rows = byActivity([
+                    ...own,
+                    ...inside.flatMap(({ entry }) => (entry.kind === 'folder' ? entry.rows : [])),
+                ]);
+                const latestAt = rows[0]?.last_message?.created_at ?? null;
+
+                return {
+                    entry: {
+                        kind: 'folder',
+                        folder,
+                        entries: inOrder([...chatEntries(own), ...inside]),
+                        rows,
+                        unread: rows.reduce((sum, row) => sum + row.unread_count, 0),
+                        latestAt,
+                    },
+                    at: latestAt === null ? Date.parse(folder.created_at ?? '') || 0 : Date.parse(latestAt),
+                    index: offset + index,
+                };
+            });
+
+    const projects = byActivity(conversations.filter((row) => row.type === 'project' && row.last_message !== null));
+
+    const placed = chatEntries(
+        conversations.filter((row) => row.type !== 'project' && row.type !== 'task' && folderOf(row) === null),
+    );
 
     if (projects.length > 0) {
-        entries.push({
+        placed.push({
             entry: {
                 kind: 'projects',
                 rows: projects,
@@ -277,11 +351,47 @@ export function chatListEntries(conversations: ConversationSummary[]): ChatListE
                 latestAt: projects[0].last_message?.created_at ?? null,
             },
             at: activityOf(projects[0]),
-            index: entries.length,
+            index: placed.length,
         });
     }
 
-    return entries.sort((a, b) => b.at - a.at || a.index - b.index).map(({ entry }) => entry);
+    return inOrder([...placed, ...placeFolders(null, placed.length)]);
+}
+
+/** The folders around a conversation, its own first. Empty when it is in none. */
+export function foldersAround(row: ConversationSummary | undefined, folders: MessageFolder[]): number[] {
+    const byId = new Map(folders.map((folder) => [folder.id, folder]));
+    const around: number[] = [];
+
+    for (let id = row?.folder_id ?? null; id !== null && byId.has(id) && !around.includes(id); ) {
+        around.push(id);
+        id = byId.get(id)?.parent_id ?? null;
+    }
+
+    return around;
+}
+
+/** Every folder in tree order with its path ("Clients / Acme"), for a picker. Level 1 is the top. */
+export function folderChoices(folders: MessageFolder[]): { id: number; label: string; level: number }[] {
+    const known = new Set(folders.map((folder) => folder.id));
+    const choices: { id: number; label: string; level: number }[] = [];
+
+    const walk = (parentId: number | null, path: string, level: number): void => {
+        for (const folder of folders) {
+            const parent = folder.parent_id !== null && known.has(folder.parent_id) ? folder.parent_id : null;
+
+            if (parent === parentId) {
+                const label = path === '' ? folder.name : `${path} / ${folder.name}`;
+
+                choices.push({ id: folder.id, label, level });
+                walk(folder.id, label, level + 1);
+            }
+        }
+    };
+
+    walk(null, '', 1);
+
+    return choices;
 }
 
 /**

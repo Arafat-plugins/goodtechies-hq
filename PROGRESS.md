@@ -1852,9 +1852,23 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
   menu, search and the New task form keep above the bar.
 - Tests: page tests 153; bell, messages, live updates, push, meetings pass. Failing before this change too: Finance 9 (checked with the
   old bell code), Payroll 1, Surfaces `workingNow`.
-- **Not yet:** the date boxes on iOS itself (Chrome draws its own), and app 1.3.0 compiled or run (needs a push).
+- **App 1.3.0 (build 4) is built** (run 52506896271, commit `f9fd54c`): the small iPhone, the large iPhone and the iPad pass, the new
+  bottom-edge test included. The large iPhone passed on its second try: the first tapped a link before the test page had drawn it.
+  The test now waits for the link (`GoodErpUITests.link`); that change has not run on GitHub yet.
+- Saved as `Claude outputs/goodERP-iPhone-1.3.0.ipa`, checked against GitHub's checksum. (With Free Download Manager open, Chrome's
+  downloads on this PC do not arrive.)
+- **Not yet:** 1.3.0 on a real iPhone, and there the date boxes (Chrome draws its own).
 - For the client: calendar weeks from Monday or Sunday (Time and Timesheet use Sunday); September payroll still Draft; two contracts at
   BDT 500 and BDT 100; an admin's day starting 01:00; bonuses "kj" and "Weeding Gift"; 2 December marked Late at 9:14.
+
+### Folders for message groups — 30 Dec 2026 (decision 13-19)
+
+- Messages → **New group or folder** → Folder: a name, an icon, and the folder it goes inside. A group picks its folder when it is made or
+  in *Manage group*; a folder's `⋯` makes one inside it, renames it or deletes it. Admins only, like groups.
+- Staff see only the folders one of their own groups is in. `MessageFolderService::visibleTo()` decides, tested by name and by id.
+- **Migration** `2026_12_30_0001_message_folders`: adds only (one table, one column), so a normal deploy runs it.
+- Seen in Chrome as an Admin (1280 px, and 390 px dark) and as a staff member: make, nest, put a group in, move it, delete.
+- A folder change reaches other open Messages pages through `inbox.message` where there is a socket, else on their next read.
 
 ## Deferred polish
 

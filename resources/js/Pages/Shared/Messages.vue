@@ -18,6 +18,7 @@ import { type EffectScope, computed, effectScope, onBeforeUnmount, ref, watch } 
 import EmptyState from '@/Components/EmptyState.vue';
 import ConversationAvatar from '@/Components/Messages/ConversationAvatar.vue';
 import ConversationContextPanel from '@/Components/Messages/ConversationContextPanel.vue';
+import { reloadFolders } from '@/Components/Messages/folders';
 import GroupDialog from '@/Components/Messages/GroupDialog.vue';
 import MessagesRail from '@/Components/Messages/MessagesRail.vue';
 import { openingId, rememberThread, rememberedThread } from '@/Components/Messages/opening';
@@ -37,6 +38,7 @@ import type {
     AnnouncementBanner,
     ConversationSummary,
     ConversationTypeKey,
+    MessageFolder,
     MessagePerson,
     ThreadGroup,
     ThreadPayload,
@@ -114,6 +116,8 @@ defineOptions({
 
 const props = defineProps<{
     conversations: ConversationSummary[];
+    /** The folders this reader's groups sit in; every folder for whoever manages groups (13-19). */
+    folders?: MessageFolder[];
     active: ThreadPayload | null;
     announcement: AnnouncementBanner | null;
     people: MessagePerson[];
@@ -282,7 +286,8 @@ const peerOnline = computed(() => isOnline(props.active?.peer?.id, peerLastSeen.
 
 function onGroupSaved(group: ThreadGroup): void {
     savedGroup.value = group;
-    reloadRail();
+    // Not `reloadRail()`: one already on its way was asked before this save, and would skip this one.
+    reloadFolders();
 
     // The details panel lists the members; a panel already fetched is fetched again.
     const id = activeId.value;
@@ -311,7 +316,7 @@ function refresh(): void {
 
 /**
  * The rail, the unread pills and the announcement banner are Inertia props, so they refresh the
- * Inertia way: a **partial** reload of exactly the two props that can change without a
+ * Inertia way: a **partial** reload of exactly the props that can change without a
  * navigation.
  *
  * `active` is deliberately NOT in the list. It is the open thread's payload, and reloading it
@@ -344,7 +349,7 @@ function reloadRail(): void {
     // to true itself (`doReload`), and Inertia's own types refuse them here to say so. They are
     // the reason this is a `reload` and not a `visit`.
     router.reload({
-        only: ['conversations', 'announcement'],
+        only: ['conversations', 'folders', 'announcement'],
         onFinish: () => {
             railReloading.value = false;
         },
@@ -469,6 +474,7 @@ const activeLine = computed(() =>
                     <div class="flex min-h-0 min-w-0 flex-1 flex-col p-3">
                         <MessagesRail
                             :conversations="conversations"
+                            :folders="folders ?? []"
                             :active-id="opening?.id ?? activeId"
                             :people="people"
                             :can-manage-groups="can_manage_groups === true"
@@ -565,6 +571,7 @@ const activeLine = computed(() =>
                                 mode="edit"
                                 :group="activeGroup"
                                 :people="people"
+                                :folders="folders ?? []"
                                 @saved="onGroupSaved"
                             />
 

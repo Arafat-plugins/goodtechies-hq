@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Events\ConversationActivity;
+use App\Events\InboxActivity;
 use App\Models\Conversation;
 use App\Models\User;
 use App\Support\AuditEvent;
@@ -35,7 +36,7 @@ class GroupService
      *
      * @param  list<int>  $memberIds
      */
-    public function create(User $actor, string $name, array $memberIds, ?UploadedFile $avatar): Conversation
+    public function create(User $actor, string $name, array $memberIds, ?UploadedFile $avatar, ?int $folderId = null): Conversation
     {
         $name = trim($name);
         $ids = $this->normaliseIds([...$memberIds, (int) $actor->getKey()]);
@@ -51,11 +52,12 @@ class GroupService
         $stored = null;
 
         try {
-            return DB::transaction(function () use ($actor, $name, $ids, $avatar, &$stored): Conversation {
+            return DB::transaction(function () use ($actor, $name, $ids, $avatar, $folderId, &$stored): Conversation {
                 $group = Conversation::create([
                     'type' => ConversationType::Group,
                     'title' => $name,
                     'created_by' => $actor->getKey(),
+                    'folder_id' => $folderId,
                 ]);
 
                 if ($avatar !== null) {
@@ -73,6 +75,7 @@ class GroupService
                         'name' => $name,
                         'member_ids' => $ids,
                         'avatar' => $stored !== null,
+                        'folder' => $group->folder?->name,
                     ],
                     $actor,
                 );
@@ -91,16 +94,16 @@ class GroupService
     }
 
     /**
-     * Rename the group, replace its picture, or remove it.
+     * Rename the group, replace or remove its picture, or move it to another folder (13-19).
      */
-    public function update(User $actor, Conversation $group, ?string $name, ?UploadedFile $avatar, bool $removeAvatar): Conversation
+    public function update(User $actor, Conversation $group, ?string $name, ?UploadedFile $avatar, bool $removeAvatar, bool $movesFolder = false, ?int $folderId = null): Conversation
     {
         $stored = null;
         $previous = $group->avatar_path;
 
         try {
-            $updated = DB::transaction(function () use ($actor, $group, $name, $avatar, $removeAvatar, &$stored, $previous): Conversation {
-                $old = ['name' => $group->title, 'avatar' => $previous !== null];
+            $updated = DB::transaction(function () use ($actor, $group, $name, $avatar, $removeAvatar, $movesFolder, $folderId, &$stored, $previous): Conversation {
+                $old = ['name' => $group->title, 'avatar' => $previous !== null, 'folder' => $group->folder?->name];
                 $changes = [];
 
                 if ($name !== null && trim($name) !== '') {
@@ -114,17 +117,28 @@ class GroupService
                     $changes['avatar_path'] = null;
                 }
 
+                if ($movesFolder) {
+                    $changes['folder_id'] = $folderId;
+                }
+
                 $group->forceFill($changes)->save();
+                $moved = $group->wasChanged('folder_id');
+                $group->unsetRelation('folder');
 
                 $this->audit->record(
                     AuditEvent::GroupUpdated,
                     $group,
                     $old,
-                    ['name' => $group->title, 'avatar' => $group->avatar_path !== null],
+                    ['name' => $group->title, 'avatar' => $group->avatar_path !== null, 'folder' => $group->folder?->name],
                     $actor,
                 );
 
                 $this->ring($group);
+
+                // The other members' lists move the group too, whichever chat they have open.
+                if ($moved) {
+                    InboxActivity::dispatch((int) $group->getKey(), 0, (int) $actor->getKey());
+                }
 
                 return $group;
             });

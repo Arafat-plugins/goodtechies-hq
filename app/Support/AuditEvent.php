@@ -180,6 +180,9 @@ enum AuditEvent: string
     case GroupUpdated = 'message_group.updated';
     case GroupMembersChanged = 'message_group.members_changed';
     case GroupDeleted = 'message_group.deleted';
+    case MessageFolderCreated = 'message_folder.created';
+    case MessageFolderUpdated = 'message_folder.updated';
+    case MessageFolderDeleted = 'message_folder.deleted';
 
     /*
     |--------------------------------------------------------------------------
@@ -307,6 +310,9 @@ enum AuditEvent: string
             self::GroupUpdated => 'Message group updated',
             self::GroupMembersChanged => 'Message group members changed',
             self::GroupDeleted => 'Message group deleted',
+            self::MessageFolderCreated => 'Message folder created',
+            self::MessageFolderUpdated => 'Message folder updated',
+            self::MessageFolderDeleted => 'Message folder deleted',
 
             self::TimeEntryEdited => 'Time entry edited',
             self::TimeEntryApproved => 'Time entry approved',
@@ -395,7 +401,10 @@ enum AuditEvent: string
             self::GroupCreated,
             self::GroupUpdated,
             self::GroupMembersChanged,
-            self::GroupDeleted => self::GROUP_TASKS,
+            self::GroupDeleted,
+            self::MessageFolderCreated,
+            self::MessageFolderUpdated,
+            self::MessageFolderDeleted => self::GROUP_TASKS,
 
             self::TimeEntryEdited,
             self::TimeEntryApproved,

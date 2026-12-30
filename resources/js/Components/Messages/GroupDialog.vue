@@ -3,8 +3,10 @@ import { router } from '@inertiajs/vue3';
 import { ImagePlus, Search, Settings2, Trash2, UserMinus, UsersRound } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import ConversationAvatar from '@/Components/Messages/ConversationAvatar.vue';
-import type { MessagePerson, MessageSendResult, ThreadGroup } from '@/Components/Messages/messages';
-import { messageRequest, messagesHref } from '@/Components/Messages/messages';
+import FolderForm from '@/Components/Messages/FolderForm.vue';
+import GroupOrFolder from '@/Components/Messages/GroupOrFolder.vue';
+import type { MessageFolder, MessagePerson, MessageSendResult, ThreadGroup } from '@/Components/Messages/messages';
+import { folderChoices, messageRequest, messagesHref } from '@/Components/Messages/messages';
 import { Button } from '@/Components/ui/button';
 import { Checkbox } from '@/Components/ui/checkbox';
 import {
@@ -18,6 +20,7 @@ import {
 } from '@/Components/ui/dialog';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/Components/ui/native-select';
 
 /**
  * Brief 010: make a message group, or manage one (decision 12-81).
@@ -31,6 +34,9 @@ import { Label } from '@/Components/ui/label';
  * (`POST …/members`), remove somebody (`DELETE …/members/{user}`, after an inline confirm). Each
  * answers with the group, which goes up as `saved` so the header can redraw it.
  *
+ * **Folders** (13-19): a group may sit in one, chosen here in both modes, and *New group or
+ * folder* makes a folder too, so the rail has one button for both.
+ *
  * The server decides everything: who may, the name's length, the picture's type and size. Its
  * 422s are printed under the field they are about. The dialog owns its trigger, so reka puts focus
  * back on it when the dialog closes.
@@ -42,9 +48,11 @@ const props = withDefaults(
     defineProps<{
         mode: 'create' | 'edit';
         people: MessagePerson[];
+        /** Every folder a group may go in (13-19). */
+        folders?: MessageFolder[];
         group?: ThreadGroup | null;
     }>(),
-    { group: null },
+    { group: null, folders: () => [] },
 );
 
 const emit = defineEmits<{ saved: [group: ThreadGroup] }>();
@@ -53,6 +61,7 @@ const uid = useId();
 const nameId = `${uid}-name`;
 const pictureId = `${uid}-picture`;
 const filterId = `${uid}-filter`;
+const folderFieldId = `${uid}-folder`;
 const nameErrorId = `${uid}-name-error`;
 
 const open = ref(false);
@@ -62,6 +71,10 @@ const preview = ref<string | null>(null);
 const removePicture = ref(false);
 const selected = ref<number[]>([]);
 const filter = ref('');
+/** Create only: which of the two this dialog is making. */
+const making = ref<'group' | 'folder'>('group');
+/** The chosen folder's id as the select holds it; empty for none. */
+const folderId = ref('');
 const busy = ref(false);
 const confirmingRemoval = ref<number | null>(null);
 /** Client doc 2026-10-05 item 8: the second press that actually deletes the group. */
@@ -79,6 +92,8 @@ const errors = ref<{ name: string | null; avatar: string | null; people: string 
 const pictureEl = ref<HTMLInputElement | null>(null);
 
 const editing = computed(() => props.mode === 'edit' && props.group !== null);
+
+const folderOptions = computed(() => folderChoices(props.folders));
 
 /** Who the checklist offers: everybody for a new group; everybody not already in it when editing. */
 const candidates = computed(() => {
@@ -113,6 +128,8 @@ function setPreview(next: File | null): void {
 
 function reset(): void {
     name.value = props.group?.name ?? '';
+    making.value = 'group';
+    folderId.value = props.group?.folder_id == null ? '' : String(props.group.folder_id);
     setPreview(null);
     removePicture.value = false;
     selected.value = [];
@@ -255,6 +272,7 @@ function create(): void {
 
     data.append('name', name.value.trim());
     selected.value.forEach((id) => data.append('member_ids[]', String(id)));
+    data.append('folder_id', folderId.value);
 
     if (file.value !== null) {
         data.append('avatar', file.value);
@@ -292,6 +310,11 @@ function saveDetails(): void {
     const data = new FormData();
 
     data.append('name', name.value.trim());
+
+    // Sent only when it was offered, so a list that has not arrived never takes a group out.
+    if (folderOptions.value.length > 0) {
+        data.append('folder_id', folderId.value);
+    }
 
     if (file.value !== null) {
         data.append('avatar', file.value);
@@ -381,7 +404,7 @@ function submit(): void {
                 class="w-full justify-start"
             >
                 <UsersRound aria-hidden="true" />
-                New group
+                New group or folder
             </Button>
             <Button
                 v-else
@@ -398,21 +421,29 @@ function submit(): void {
 
         <DialogContent class="flex max-h-[85svh] flex-col gap-0 p-0">
             <DialogHeader class="gap-1 border-b p-4 pr-12 text-left">
-                <DialogTitle class="text-base">{{ editing ? 'Manage group' : 'New group' }}</DialogTitle>
+                <DialogTitle class="text-base">{{ editing ? 'Manage group' : making === 'folder' ? 'New folder' : 'New group' }}</DialogTitle>
                 <DialogDescription>
                     {{
                         editing
                             ? 'Rename it, change its picture, and choose who is in it.'
-                            : 'Name the group, give it a picture if you like, and choose who is in it.'
+                            : making === 'folder'
+                              ? 'Folders keep message groups together.'
+                              : 'Name the group, give it a picture if you like, and choose who is in it.'
                     }}
                 </DialogDescription>
             </DialogHeader>
 
-            <form class="flex min-h-0 min-w-0 flex-1 flex-col" novalidate @submit.prevent="submit">
+            <FolderForm v-if="!editing && making === 'folder'" :folders="folders" @close="open = false">
+                <GroupOrFolder v-model="making" />
+            </FolderForm>
+
+            <form v-else class="flex min-h-0 min-w-0 flex-1 flex-col" novalidate @submit.prevent="submit">
                 <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
                     <p class="sr-only" aria-live="polite">{{ status }}</p>
 
                     <p v-if="errors.general" class="text-sm text-destructive" role="alert">{{ errors.general }}</p>
+
+                    <GroupOrFolder v-if="!editing" v-model="making" />
 
                     <!-- Name -->
                     <div class="flex min-w-0 flex-col gap-1.5">
@@ -428,6 +459,17 @@ function submit(): void {
                             :aria-describedby="errors.name !== null ? nameErrorId : undefined"
                         />
                         <p v-if="errors.name" :id="nameErrorId" class="text-xs text-destructive">{{ errors.name }}</p>
+                    </div>
+
+                    <!-- Folder (13-19) -->
+                    <div v-if="folderOptions.length > 0" class="flex min-w-0 flex-col gap-1.5">
+                        <Label :for="folderFieldId">Folder</Label>
+                        <NativeSelect :id="folderFieldId" v-model="folderId">
+                            <NativeSelectOption value="">No folder</NativeSelectOption>
+                            <NativeSelectOption v-for="choice in folderOptions" :key="choice.id" :value="String(choice.id)">
+                                {{ choice.label }}
+                            </NativeSelectOption>
+                        </NativeSelect>
                     </div>
 
                     <!-- Picture -->

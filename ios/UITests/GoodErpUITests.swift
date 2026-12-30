@@ -53,6 +53,13 @@ final class GoodErpUITests: XCTestCase {
         return match
     }
 
+    /// A link, once the page has drawn it: the web view is there before its page is.
+    private func link(_ web: XCUIElement, _ label: String, timeout: TimeInterval = 30) -> XCUIElement {
+        let match = web.links[label].firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: timeout), "no \"\(label)\" link on the page")
+        return match
+    }
+
     /// Waits for the test page's result line to read `expected`.
     @discardableResult
     private func expectResult(_ web: XCUIElement, _ expected: String, timeout: TimeInterval = 15) -> Bool {
@@ -151,14 +158,14 @@ final class GoodErpUITests: XCTestCase {
         let app = launch(testPage: true)
         let web = page(app)
 
-        web.links["Open goodERP in a new window"].firstMatch.tap()
+        link(web, "Open goodERP in a new window").tap()
         XCTAssertTrue(web.buttons["Sign in"].firstMatch.waitForExistence(timeout: 60), "a goodERP target=_blank link did not open inside the app")
         XCTAssertEqual(app.state, .runningForeground, "a goodERP link left the app")
         snap("8 goodERP link stays inside")
 
         let app2 = launch(testPage: true)
         let web2 = page(app2)
-        web2.links["Open another site"].firstMatch.tap()
+        link(web2, "Open another site").tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "another site did not open in Safari")
         sleep(2)

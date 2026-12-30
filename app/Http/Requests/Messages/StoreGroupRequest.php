@@ -34,7 +34,17 @@ class StoreGroupRequest extends FormRequest
             'member_ids' => ['required', 'array', 'min:1', 'max:100'],
             'member_ids.*' => ['integer', 'distinct', 'exists:users,id'],
             'avatar' => self::AVATAR_RULES,
+            // 13-19: the folder it goes in, or none.
+            'folder_id' => ['nullable', 'integer', 'exists:message_folders,id'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['folder_id.exists' => 'Choose one of the folders.'];
     }
 
     protected function prepareForValidation(): void
@@ -55,6 +65,13 @@ class StoreGroupRequest extends FormRequest
     public function memberIds(): array
     {
         return array_values(array_map('intval', (array) $this->validated('member_ids')));
+    }
+
+    public function folderId(): ?int
+    {
+        $id = $this->validated('folder_id');
+
+        return $id === null ? null : (int) $id;
     }
 
     public function avatar(): ?UploadedFile

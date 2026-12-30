@@ -30,7 +30,17 @@ class UpdateGroupRequest extends FormRequest
             'name' => ['sometimes', 'string', 'max:80'],
             'avatar' => StoreGroupRequest::AVATAR_RULES,
             'remove_avatar' => ['sometimes', 'boolean'],
+            // 13-19: absent leaves the group where it is; empty takes it out of its folder.
+            'folder_id' => ['sometimes', 'nullable', 'integer', 'exists:message_folders,id'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['folder_id.exists' => 'Choose one of the folders.'];
     }
 
     protected function prepareForValidation(): void
@@ -45,6 +55,18 @@ class UpdateGroupRequest extends FormRequest
         $name = $this->validated('name');
 
         return is_string($name) ? trim($name) : null;
+    }
+
+    public function movesFolder(): bool
+    {
+        return array_key_exists('folder_id', $this->validated());
+    }
+
+    public function folderId(): ?int
+    {
+        $id = $this->validated('folder_id');
+
+        return $id === null ? null : (int) $id;
     }
 
     public function avatar(): ?UploadedFile
