@@ -1,5 +1,6 @@
 // Polish 047: Discord-style formatting in messages. Run by Node's own runner (`npm run test:js`).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import {
@@ -80,4 +81,30 @@ test('line prefixes and code blocks', () => {
     assert.deepEqual(toggleLinePrefix('one\ntwo', 0, 7, '> '), { value: '> one\n> two', from: 0, to: 11 });
     assert.deepEqual(toggleLinePrefix('> one\n> two', 2, 9, '> '), { value: 'one\ntwo', from: 0, to: 7 });
     assert.equal(wrapCodeBlock('x', 0, 1).value, '```\nx\n```');
+});
+
+// 31 Dec 2026: a password sent in a chat came out without its two stars, the middle in italics.
+// tests/Unit/MessageTextTest.php reads the same list, so the thread and the previews agree.
+test('marks inside a word are part of it: a password is shown as typed', () => {
+    const cases = JSON.parse(
+        readFileSync(new URL('../fixtures/message-marks.json', import.meta.url), 'utf8'),
+    ) as { body: string; plain: string }[];
+
+    for (const { body, plain } of cases) {
+        assert.equal(plainText(body), plain, body);
+
+        if (body === plain) {
+            assert.deepEqual(parseMessage(body), [{ kind: 'paragraph', inline: [{ kind: 'text', value: body }] }], body);
+        }
+    }
+});
+
+test('a long message of marks is read quickly', () => {
+    const started = performance.now();
+
+    for (const piece of ['*a', '**a_', "*a*'", '`a', '*a*!']) {
+        parseMessage(piece.repeat(20000 / piece.length));
+    }
+
+    assert.ok(performance.now() - started < 1500, `${Math.round(performance.now() - started)} ms`);
 });

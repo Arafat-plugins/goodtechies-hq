@@ -24,3 +24,14 @@ it('takes the formatting marks off', function (string $body, string $plain) {
     'plain stays' => ['2 * 3 * 4 and snake_case_name', '2 * 3 * 4 and snake_case_name'],
     'hashtag stays' => ['#general', '#general'],
 ]);
+
+/*
+| 31 Dec 2026: a password sent in a chat came out without its two stars. The list is shared with
+| tests/js/messageMarkdown.test.ts, so the previews say what the thread says.
+*/
+it('shows a password as it was typed, in the previews too', function (string $body, string $plain) {
+    expect(MessageText::plain($body))->toBe($plain);
+})->with(fn () => array_map(
+    fn (array $case): array => [$case['body'], $case['plain']],
+    json_decode((string) file_get_contents(__DIR__.'/../fixtures/message-marks.json'), true, flags: JSON_THROW_ON_ERROR),
+));

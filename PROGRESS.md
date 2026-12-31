@@ -1873,6 +1873,14 @@ thakbe . and kono din early checkout diye thakle porerdin timetraker on korar sh
   now has its own line and wraps, so it is never cut (measured with an 80-letter name, four folders deep, desktop and phone); the time sits
   beside the newest message, and the arrow under the `⋯`. "Projects" is drawn by the same row.
 
+### Two chat faults — 31 Dec 2026
+
+- **The image viewer opened in the lower half of the screen.** 13-18's own rule in `app.css` set the `top` of every dialog, and a rule there
+  beats every class, the viewer's `top-0` included. The position is now a class in `DialogContent.vue`; `tests/js/dialogPosition.test.ts`
+  keeps it out of `app.css`. Live from 29/30 to 31 Dec, also in the iPhone app. Other dialogs and the side panels were not affected.
+- **A password lost its `*`** (decision 13-20). Seen in Chrome by the sender and the reader with made-up passwords, and in the chat list.
+- No migration, no new app build.
+
 ## Deferred polish
 
 **`POLISH-BACKLOG.md`** (root) is the debt column, opened 24 Sep 2026 at the client's

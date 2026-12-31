@@ -15,6 +15,10 @@
  *   **bold**  *italic* or _italic_  __underline__  ~~strike~~  ||spoiler||  `code`
  *   \* — a backslash before a marker keeps the marker as plain text.
  *
+ * Marks work around words, never inside one: a password such as `aB*cD9*x` or `aB\#9` is shown
+ * as it was typed (the client, 31 Dec 2026: a password arrived without its two stars).
+ * app/Support/MessageText.php follows the same rules for the previews.
+ *
  * Inside code nothing is parsed: not formatting, not links, not mentions.
  *
  * Self-contained (no `@/` imports) so Node's own test runner can load it.
@@ -45,10 +49,37 @@ const DELIMITERS: { mark: string; style: InlineStyle }[] = [
 
 const ESCAPABLE = new Set(['\\', '*', '_', '~', '|', '`', '#', '>']);
 
-const WORD = /[\p{L}\p{N}]/u;
+const MARKS = '*_~|';
 
-function isWord(char: string | undefined): boolean {
-    return char !== undefined && WORD.test(char);
+/** What may stand right before a style, its own marks aside: a space, an opening bracket or quote. */
+const BEFORE = /[\s([{"'“‘«/:,;–—-]/u;
+
+/**
+ * What may follow one. A Bengali ending may ("**Dhaka**তে"), and so may "'s". The single marks are
+ * what passwords are full of, so only closing punctuation may stand between theirs and the next
+ * space; a double mark looks at the next character alone ("**Price**:500"), but `__init__.py` is a name.
+ */
+const AFTER_SINGLE =
+    /^(?:['’]\p{Script=Latin}+|[*_~|`.,!?;:…।()[\]{}"'“”‘’«»/–—-]|\p{Script=Bengali}|\p{Extended_Pictographic}|\uFE0F)*(?:\s|$)/u;
+const AFTER_DOUBLE =
+    /^[*_~|]*(?:\s|$|\.(?![\p{L}\p{N}])|[`,!?;:…।()[\]{}"'“”‘’«»/–—-]|\p{Script=Bengali}|\p{Extended_Pictographic})/u;
+
+/** Where a backslash hides a mark: at the start of a word, not inside a password. */
+const BEFORE_ESCAPE = /[\s([{"'“‘«*_~|]/u;
+
+function mayOpen(text: string, at: number): boolean {
+    let last = at - 1;
+
+    while (last >= 0 && at - last < 12 && MARKS.includes(text[last])) {
+        last -= 1;
+    }
+
+    return last < 0 || BEFORE.test(text[last]);
+}
+
+function mayClose(text: string, after: number, mark: string): boolean {
+    // Far enough for any ending; a word longer than this is not one.
+    return (mark.length === 1 && mark !== '`' ? AFTER_SINGLE : AFTER_DOUBLE).test(text.slice(after, after + 80));
 }
 
 function pushText(out: InlineNode[], value: string): void {
@@ -68,47 +99,60 @@ function pushText(out: InlineNode[], value: string): void {
 /**
  * Where the closing `mark` for an opener at `open` is, or -1. The content may not be empty or
  * begin/end with a space (so "2 * 3 * 4" stays arithmetic), a single `*` never closes on half
- * of a `**`, and `_` only works at word edges (so snake_case_names stay names).
+ * of a `**`, and a mark never closes inside a word (so snake_case_names and passwords stay).
  */
-function findClose(text: string, open: number, mark: string): number {
+function findClose(text: string, open: number, mark: string, found: Map<string, number>): number {
     const start = open + mark.length;
 
-    for (let at = text.indexOf(mark, start); at !== -1; at = text.indexOf(mark, at + 1)) {
-        if (text[at - 1] === '\\') {
-            continue;
-        }
-
-        const content = text.slice(start, at);
-
-        if (content === '' || /^\s|\s$/u.test(content)) {
-            continue;
-        }
-
-        if (mark === '*' && (text[at + 1] === '*' || text[at - 1] === '*')) {
-            continue;
-        }
-
-        if (mark === '_' && isWord(text[at + 1])) {
-            continue;
-        }
-
-        return at;
+    if (start >= text.length || /\s/u.test(text[start])) {
+        return -1;
     }
 
-    return -1;
+    // Whether a mark can close does not depend on the opener, so the nearest close found for an
+    // earlier opener still stands until it is passed. Without this a long message is slow to draw.
+    const known = found.get(mark);
+
+    if (known !== undefined && (known === -1 || known > start)) {
+        return known;
+    }
+
+    let at = text.indexOf(mark, start + 1);
+
+    while (at !== -1 && !closesAt(text, at, mark)) {
+        at = text.indexOf(mark, at + 1);
+    }
+
+    found.set(mark, at);
+
+    return at;
+}
+
+function closesAt(text: string, at: number, mark: string): boolean {
+    if (text[at - 1] === '\\' || /\s/u.test(text[at - 1])) {
+        return false;
+    }
+
+    if (mark === '*' && (text[at + 1] === '*' || text[at - 1] === '*')) {
+        return false;
+    }
+
+    return mayClose(text, at + mark.length, mark);
 }
 
 export function parseInline(text: string): InlineNode[] {
     const out: InlineNode[] = [];
     let plainFrom = 0;
     let i = 0;
+    let escaping = false;
+    const found = new Map<string, number>();
 
     const flush = (to: number) => pushText(out, text.slice(plainFrom, to));
 
     while (i < text.length) {
         const char = text[i];
 
-        if (char === '\\' && ESCAPABLE.has(text[i + 1] ?? '')) {
+        if (char === '\\' && ESCAPABLE.has(text[i + 1] ?? '') && (escaping || i === 0 || BEFORE_ESCAPE.test(text[i - 1]))) {
+            escaping = true;
             flush(i);
             pushText(out, text[i + 1]);
             i += 2;
@@ -117,10 +161,10 @@ export function parseInline(text: string): InlineNode[] {
             continue;
         }
 
-        if (char === '`') {
+        if (char === '`' && mayOpen(text, i)) {
             const close = text.indexOf('`', i + 1);
 
-            if (close > i + 1) {
+            if (close > i + 1 && mayClose(text, close + 1, '`')) {
                 flush(i);
                 out.push({ kind: 'code', value: text.slice(i + 1, close) });
                 i = close + 1;
@@ -137,11 +181,11 @@ export function parseInline(text: string): InlineNode[] {
                 continue;
             }
 
-            if (mark === '_' && isWord(text[i - 1])) {
-                continue;
+            if (!mayOpen(text, i)) {
+                break;
             }
 
-            const close = findClose(text, i, mark);
+            const close = findClose(text, i, mark, found);
 
             if (close === -1) {
                 continue;
@@ -167,7 +211,8 @@ export function parseInline(text: string): InlineNode[] {
 }
 
 const HEADING = /^(#{1,3}) (.*\S.*)$/u;
-const QUOTE = /^> ?(.*)$/u;
+/** The space is needed: a line may start with a `>` that is part of a password. */
+const QUOTE = /^>(?: (.*))?$/u;
 const FENCE = /^```/u;
 
 export function parseMessage(body: string): Block[] {

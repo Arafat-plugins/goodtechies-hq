@@ -1,0 +1,170 @@
+[
+  {
+    "body": "aB*cD12eF*G7h",
+    "plain": "aB*cD12eF*G7h"
+  },
+  {
+    "body": "aB_cD12eF_G7h",
+    "plain": "aB_cD12eF_G7h"
+  },
+  {
+    "body": "aB**cD12**G7h",
+    "plain": "aB**cD12**G7h"
+  },
+  {
+    "body": "aB__cD12__G7h",
+    "plain": "aB__cD12__G7h"
+  },
+  {
+    "body": "aB~~cD~~9",
+    "plain": "aB~~cD~~9"
+  },
+  {
+    "body": "aB||cD||9",
+    "plain": "aB||cD||9"
+  },
+  {
+    "body": "aB`cD`9",
+    "plain": "aB`cD`9"
+  },
+  {
+    "body": "aB\\*cD\\#9",
+    "plain": "aB\\*cD\\#9"
+  },
+  {
+    "body": "aB\\\\cD9",
+    "plain": "aB\\\\cD9"
+  },
+  {
+    "body": "#*abC1*9",
+    "plain": "#*abC1*9"
+  },
+  {
+    "body": "*abC1*9",
+    "plain": "*abC1*9"
+  },
+  {
+    "body": "*abC1*#",
+    "plain": "*abC1*#"
+  },
+  {
+    "body": "9*abC1*",
+    "plain": "9*abC1*"
+  },
+  {
+    "body": "x!*aB1*",
+    "plain": "x!*aB1*"
+  },
+  {
+    "body": ">aB9kd",
+    "plain": ">aB9kd"
+  },
+  {
+    "body": "`aB9",
+    "plain": "`aB9"
+  },
+  {
+    "body": "aB9*",
+    "plain": "aB9*"
+  },
+  {
+    "body": "aB9*!_",
+    "plain": "aB9*!_"
+  },
+  {
+    "body": "pass: aB*cD1*x9 ok",
+    "plain": "pass: aB*cD1*x9 ok"
+  },
+  {
+    "body": "user:aB*cD1*x9",
+    "plain": "user:aB*cD1*x9"
+  },
+  {
+    "body": "$2y*10$_Ab*c_9",
+    "plain": "$2y*10$_Ab*c_9"
+  },
+  {
+    "body": "__init__.py",
+    "plain": "__init__.py"
+  },
+  {
+    "body": "my_file_v2.txt",
+    "plain": "my_file_v2.txt"
+  },
+  {
+    "body": "2*3*4",
+    "plain": "2*3*4"
+  },
+  {
+    "body": "https://x.com/a_b_c?d=*1*2",
+    "plain": "https://x.com/a_b_c?d=*1*2"
+  },
+  {
+    "body": "*wow*!",
+    "plain": "wow!"
+  },
+  {
+    "body": "(*wow*)",
+    "plain": "(wow)"
+  },
+  {
+    "body": "\"_wow_\", he said",
+    "plain": "\"wow\", he said"
+  },
+  {
+    "body": "**Dhaka**তে",
+    "plain": "Dhakaতে"
+  },
+  {
+    "body": "*ঢাকা*য় আছি",
+    "plain": "ঢাকায় আছি"
+  },
+  {
+    "body": "**Faruk**'s and *Tapu*'s task",
+    "plain": "Faruk's and Tapu's task"
+  },
+  {
+    "body": "**Price**:500",
+    "plain": "Price:500"
+  },
+  {
+    "body": "**a**, *b* and ~~c~~.",
+    "plain": "a, b and c."
+  },
+  {
+    "body": "**bold _and italic_**",
+    "plain": "bold and italic"
+  },
+  {
+    "body": "_**both**_",
+    "plain": "both"
+  },
+  {
+    "body": "*one* *two*",
+    "plain": "one two"
+  },
+  {
+    "body": "f*ab *cd* ok",
+    "plain": "f*ab cd ok"
+  },
+  {
+    "body": "*great* 👍",
+    "plain": "great 👍"
+  },
+  {
+    "body": "use `aB*cD*9`, please",
+    "plain": "use aB*cD*9, please"
+  },
+  {
+    "body": "**aB*cD*9**",
+    "plain": "aB*cD*9"
+  },
+  {
+    "body": "> aB*cD*9",
+    "plain": "aB*cD*9"
+  },
+  {
+    "body": "say \\*hi\\* now",
+    "plain": "say *hi* now"
+  }
+]
