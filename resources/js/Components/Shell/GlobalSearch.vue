@@ -506,7 +506,6 @@ function focusTrigger(): void {
     <Dialog v-model:open="open">
         <DialogContent
             class="overflow-hidden border-0 p-0 max-sm:top-3 max-sm:translate-y-0 sm:max-w-xl"
-            data-search-palette
             :show-close-button="false"
             @close-auto-focus="
                 (event: Event) => {
